@@ -38,6 +38,24 @@ pub struct Timeline {
     pub follow_audio: bool,
     pub bpm: f32,
     pub offset_ms: u32,
+    /// Named places on the ruler (“Verse 1”, “Drop”), sorted by time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+}
+
+/// Named place on the timeline, shown on the ruler: find a part of a song
+/// and jump there.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Marker {
+    /// From the timeline's running number (0 = not assigned yet).
+    pub id: u32,
+    pub time_ms: u64,
+    /// Own name (empty = “Marker n”).
+    pub name: String,
+    /// Color of the flag (none = neutral).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
 }
 
 impl Default for Timeline {
@@ -55,6 +73,7 @@ impl Default for Timeline {
             follow_audio: true,
             bpm: 120.0,
             offset_ms: 0,
+            markers: Vec::new(),
         };
         for _ in 0..4 {
             t.add_track(None);
@@ -597,6 +616,87 @@ impl Timeline {
                 t.kind = TrackKind::Media;
             }
         }
+        // markers written by hand or by other tools: IDs and order
+        let mut seen = BTreeSet::new();
+        for i in 0..self.markers.len() {
+            let id = self.markers[i].id;
+            if id == 0 || id >= self.next_id || !seen.insert(id) {
+                let id = self.next();
+                self.markers[i].id = id;
+                seen.insert(id);
+            }
+        }
+        self.sort_markers();
+    }
+
+    /// Add a marker at `time_ms`; returns its ID. Where a marker already
+    /// is, that one stays (and gets the name if it has none).
+    pub fn add_marker(&mut self, time_ms: u64, name: &str) -> u32 {
+        if let Some(m) = self.markers.iter_mut().find(|m| m.time_ms == time_ms) {
+            if m.name.is_empty() {
+                m.name = name.to_string();
+            }
+            return m.id;
+        }
+        let id = self.next();
+        let at = self.markers.partition_point(|m| m.time_ms <= time_ms);
+        self.markers.insert(
+            at,
+            Marker {
+                id,
+                time_ms,
+                name: name.to_string(),
+                color: None,
+            },
+        );
+        id
+    }
+
+    pub fn marker(&self, id: u32) -> Option<&Marker> {
+        self.markers.iter().find(|m| m.id == id)
+    }
+
+    /// Name and color of a marker; its time changes through
+    /// [`Timeline::move_marker`] so the order stays.
+    pub fn marker_mut(&mut self, id: u32) -> Option<&mut Marker> {
+        self.markers.iter_mut().find(|m| m.id == id)
+    }
+
+    /// Move a marker to `time_ms` (the markers stay sorted). False if it
+    /// does not exist.
+    pub fn move_marker(&mut self, id: u32, time_ms: u64) -> bool {
+        let Some(m) = self.marker_mut(id) else {
+            return false;
+        };
+        m.time_ms = time_ms;
+        self.sort_markers();
+        true
+    }
+
+    pub fn remove_marker(&mut self, id: u32) -> Option<Marker> {
+        let i = self.markers.iter().position(|m| m.id == id)?;
+        Some(self.markers.remove(i))
+    }
+
+    /// Last marker before `t` (ms).
+    pub fn marker_before(&self, t: u64) -> Option<&Marker> {
+        self.markers.iter().rev().find(|m| m.time_ms < t)
+    }
+
+    /// First marker after `t` (ms).
+    pub fn marker_after(&self, t: u64) -> Option<&Marker> {
+        self.markers.iter().find(|m| m.time_ms > t)
+    }
+
+    /// Position (from 1) of a marker in time order – the number in its
+    /// default name.
+    pub fn marker_number(&self, id: u32) -> Option<usize> {
+        self.markers.iter().position(|m| m.id == id).map(|i| i + 1)
+    }
+
+    fn sort_markers(&mut self) {
+        // stable: markers at the same time keep their order
+        self.markers.sort_by_key(|m| m.time_ms);
     }
 
     /// Scene blocks whose pre-position runs at time `t` (lead time before the
@@ -1300,6 +1400,83 @@ mod tests {
         t.remove_clip(v);
         t.sync_links(&before);
         assert!(t.clip(a).is_none());
+    }
+
+    #[test]
+    fn markers_stay_sorted_when_added_and_moved() {
+        let mut tl = Timeline::default();
+        let drop = tl.add_marker(60_000, "Drop");
+        let verse = tl.add_marker(20_000, "Verse 1");
+        let intro = tl.add_marker(0, "");
+        let names =
+            |tl: &Timeline| -> Vec<String> { tl.markers.iter().map(|m| m.name.clone()).collect() };
+        assert_eq!(names(&tl), ["", "Verse 1", "Drop"]);
+        assert_ne!(drop, verse);
+        assert_eq!(tl.marker_number(intro), Some(1));
+        assert_eq!(tl.marker_number(drop), Some(3));
+        // a second marker at the same time is the one already there
+        assert_eq!(tl.add_marker(20_000, "Again"), verse);
+        assert_eq!(tl.add_marker(0, "Intro"), intro);
+        assert_eq!(names(&tl), ["Intro", "Verse 1", "Drop"]);
+        // moving past another marker changes the order, not the identity
+        assert!(tl.move_marker(verse, 90_000));
+        assert_eq!(names(&tl), ["Intro", "Drop", "Verse 1"]);
+        assert_eq!(tl.marker(verse).map(|m| m.time_ms), Some(90_000));
+        assert!(!tl.move_marker(9999, 0));
+        // jumping from marker to marker
+        assert_eq!(tl.marker_after(0).map(|m| m.id), Some(drop));
+        assert_eq!(tl.marker_after(60_000).map(|m| m.id), Some(verse));
+        assert!(tl.marker_after(90_000).is_none());
+        assert_eq!(tl.marker_before(60_000).map(|m| m.id), Some(intro));
+        assert!(tl.marker_before(0).is_none());
+        // markers do not change the length of the SUPER SCENE
+        assert_eq!(tl.length_ms(), 0);
+        assert_eq!(tl.remove_marker(drop).map(|m| m.name), Some("Drop".into()));
+        assert!(tl.remove_marker(drop).is_none());
+        assert_eq!(names(&tl), ["Intro", "Verse 1"]);
+    }
+
+    #[test]
+    fn shows_without_markers_load_and_markers_round_trip() {
+        // a timeline without markers is written exactly as before markers
+        // existed, and such a file loads
+        let old = serde_json::to_value(Timeline::default()).unwrap();
+        assert!(old.get("markers").is_none());
+        let tl: Timeline = serde_json::from_value(old).unwrap();
+        assert!(tl.markers.is_empty());
+        assert_eq!(tl, Timeline::default());
+
+        let mut tl = Timeline::default();
+        let id = tl.add_marker(12_340, "Blackout");
+        tl.marker_mut(id).unwrap().color = Some([255, 59, 78]);
+        tl.add_marker(500, "");
+        let json = serde_json::to_string(&tl).unwrap();
+        let back: Timeline = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, tl);
+        assert_eq!(back.markers[1].color, Some([255, 59, 78]));
+    }
+
+    #[test]
+    fn markers_from_other_tools_get_ids_and_order() {
+        // written by hand: no IDs, not sorted, one ID used twice
+        let mut v = serde_json::to_value(Timeline::default()).unwrap();
+        v["markers"] = serde_json::json!([
+            { "time_ms": 9000, "name": "Outro" },
+            { "time_ms": 1000, "name": "Intro" },
+            { "id": 2, "time_ms": 5000, "name": "Verse" },
+            { "id": 2, "time_ms": 7000, "name": "Chorus" },
+        ]);
+        let mut tl: Timeline = serde_json::from_value(v).unwrap();
+        tl.normalize();
+        let names: Vec<&str> = tl.markers.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["Intro", "Verse", "Chorus", "Outro"]);
+        let ids: BTreeSet<u32> = tl.markers.iter().map(|m| m.id).collect();
+        assert_eq!(ids.len(), 4);
+        assert!(tl.markers.iter().all(|m| m.id > 0 && m.id < tl.next_id));
+        // a second pass changes nothing
+        let once = tl.clone();
+        tl.normalize();
+        assert_eq!(tl, once);
     }
 
     #[test]

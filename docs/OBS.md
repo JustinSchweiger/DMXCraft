@@ -49,8 +49,9 @@ server (obs-websocket 5). Video blocks reach OBS in one of two ways
 ## Video blocks
 
 * Drag a video file (MP4, MOV, MKV, WebM …) onto the timeline of a SUPER SCENE
-  or choose *Add video …* in the track context menu. The length is read from
-  MP4/MOV.
+  or choose *Video…* in the *Add block* menu (the “+” of the timeline toolbar
+  adds at the play position, *Add block* in the track context menu at the
+  clicked place). The length is read from MP4/MOV.
 * Media source mode: when playback reaches the block, DMXCraft puts the file
   into the media source (default “DMXCraft Video”, changeable per block) and starts it at the
   right position. If the source is missing in OBS, it is created in the
@@ -65,11 +66,27 @@ server (obs-websocket 5). Video blocks reach OBS in one of two ways
 
 ## OBS actions
 
-Track context menu → *Add OBS action*. When the block is reached (only during
-playback):
+OBS actions are blocks like any other and come from the same *Add block*
+menu (“+” of the timeline toolbar, or *Add block* in the track context menu).
+While OBS is connected the menu lists what OBS has, so one click adds a
+finished block:
 
-* **Switch scene** – e.g. jump to the video scene for a countdown.
-* **Show / hide source** – toggle a source in a scene.
+* **Switch scene** → one of the OBS scenes – e.g. jump to the video scene for
+  a countdown.
+* **Show source** / **Hide source** → OBS scene → one of its sources.
+
+The action fires when the block is reached (only during playback). A new OBS
+block goes onto a media track that is free at that time (a new one if
+needed), so it does not land on top of the music.
+
+Scene and source of a block are changed in the block properties (sidebar),
+again from OBS's lists; the source list shows the sources of the chosen
+scene. A name OBS does not have (typed in earlier, renamed in OBS) is shown
+in the warning color.
+
+Without a connection the menu has one entry that opens the OBS settings, and
+*OBS action* adds an empty block whose names are typed into the block
+properties – for preparing a show on a computer without OBS.
 
 ## Tips
 

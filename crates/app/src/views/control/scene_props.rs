@@ -860,7 +860,7 @@ impl ScenePropsView {
             super::audio_trigger_ui::trigger_cx(cx.engine, cx.state, ui.ctx(), id, *cid)
         });
         let mut trig_action = super::audio_trigger_ui::TriggerAction::None;
-        let obs_lists = (cx.state.obs.scenes(), cx.state.obs.inputs());
+        let obs_lists = cx.state.obs.catalog();
         let mut step_clicked = false;
         let mut toggle = None;
         let mut select = None;
@@ -1272,7 +1272,7 @@ fn block_props(
     enabled: bool,
     trig: Option<&super::audio_trigger_ui::TriggerCx>,
     trig_action: &mut super::audio_trigger_ui::TriggerAction,
-    obs: &(Vec<String>, Vec<String>),
+    obs: &crate::obs::Catalog,
     groups: &[dmxcraft_core::scene_group::SceneGroup],
 ) -> bool {
     let before = tl.clone();
@@ -1284,8 +1284,8 @@ fn block_props(
         );
     };
     caption(ui, t("Block properties"));
+    // nothing selected: the area stays empty
     let Some((cid, name, beat)) = block else {
-        ui.label(egui::RichText::new(t("No selection")).color(theme::text_faint()));
         return false;
     };
     let Some(c) = tl.clip_mut(*cid) else {
@@ -1451,15 +1451,20 @@ fn chip(
     resp
 }
 
-/// Video and OBS blocks: choose the target in OBS.
+/// Video and OBS blocks: choose the target in OBS – from what OBS has
+/// (its scenes, the sources of the chosen scene), typed in without a
+/// connection.
 fn obs_props(
     ui: &mut egui::Ui,
     content: &mut dmxcraft_core::timeline::ClipContent,
-    (scenes, inputs): &(Vec<String>, Vec<String>),
+    obs: &crate::obs::Catalog,
     enabled: bool,
 ) {
     use dmxcraft_core::obs::ObsAction;
     use dmxcraft_core::timeline::ClipContent;
+    let (scenes, inputs) = (&obs.scenes, &obs.inputs);
+    // names OBS does not have are only marked while it can be asked
+    let check = obs.connected;
     match content {
         ClipContent::Video {
             obs_scene, source, ..
@@ -1472,9 +1477,11 @@ fn obs_props(
                     scenes,
                     Some(t("None")),
                     enabled,
+                    check,
                 );
             });
             row(ui, t("Media source"), |ui| {
+                // a missing media source is created when the block plays
                 name_pick(
                     ui,
                     "blk_obs_src",
@@ -1482,6 +1489,7 @@ fn obs_props(
                     inputs,
                     Some(t("Default")),
                     enabled,
+                    false,
                 );
             });
         }
@@ -1525,15 +1533,17 @@ fn obs_props(
             match action {
                 ObsAction::Scene(scene) => {
                     row(ui, t("OBS scene"), |ui| {
-                        name_pick(ui, "blk_obs_scene", scene, scenes, None, enabled);
+                        name_pick(ui, "blk_obs_scene", scene, scenes, None, enabled, check);
                     });
                 }
                 ObsAction::Source { scene, source, .. } => {
                     row(ui, t("OBS scene"), |ui| {
-                        name_pick(ui, "blk_obs_scene", scene, scenes, None, enabled);
+                        name_pick(ui, "blk_obs_scene", scene, scenes, None, enabled, check);
                     });
+                    // the sources that are in this scene
+                    let sources = obs.sources_of(scene);
                     row(ui, t("Source"), |ui| {
-                        name_pick(ui, "blk_obs_src", source, inputs, None, enabled);
+                        name_pick(ui, "blk_obs_src", source, sources, None, enabled, check);
                     });
                 }
             }
@@ -1542,7 +1552,9 @@ fn obs_props(
     }
 }
 
-/// Pick names from OBS's list; without a connection type them in.
+/// Pick names from OBS's list; without a list (no connection yet) type
+/// them in. `check` marks a name the list does not have (typed in earlier,
+/// renamed in OBS) – it stays until another one is picked.
 fn name_pick(
     ui: &mut egui::Ui,
     salt: &str,
@@ -1550,23 +1562,30 @@ fn name_pick(
     options: &[String],
     none: Option<&str>,
     enabled: bool,
+    check: bool,
 ) {
     ui.add_enabled_ui(enabled, |ui| {
         if options.is_empty() {
             ui.add(
-                egui::TextEdit::singleline(value)
+                crate::ui::widgets::text_field(value)
                     .desired_width(140.0)
                     .hint_text(none.unwrap_or("")),
             );
             return;
         }
+        let unknown = !value.is_empty() && !options.contains(value);
         let shown = if value.is_empty() {
             none.unwrap_or("").to_string()
         } else {
             value.clone()
         };
-        egui::ComboBox::from_id_salt(salt)
-            .selected_text(shown)
+        let color = if unknown && check {
+            theme::WARN
+        } else {
+            theme::text()
+        };
+        let combo = egui::ComboBox::from_id_salt(salt)
+            .selected_text(egui::RichText::new(shown).color(color))
             .width(140.0)
             .show_ui(ui, |ui| {
                 if let Some(n) = none {
@@ -1576,6 +1595,9 @@ fn name_pick(
                     ui.selectable_value(value, o.clone(), o);
                 }
             });
+        if unknown && check {
+            combo.response.on_hover_text(t("Not found in OBS"));
+        }
     });
 }
 

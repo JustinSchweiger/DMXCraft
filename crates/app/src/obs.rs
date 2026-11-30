@@ -40,6 +40,8 @@ struct Shared {
     /// Scenes (top first, as shown in OBS).
     scenes: Vec<String>,
     inputs: Vec<String>,
+    /// Sources in each scene (top first, as shown in OBS).
+    items: HashMap<String, Vec<String>>,
     /// Kind of each source (`browser_source`, `ffmpeg_source`, …).
     kinds: HashMap<String, String>,
     /// The source list has been received since connecting.
@@ -108,6 +110,37 @@ pub struct Obs {
 /// Video blocks that start this soon are loaded ahead.
 const PRELOAD_MS: u64 = 3000;
 
+/// What OBS has, as last reported by the connection – for menus and
+/// dropdowns that offer its scenes and sources.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Catalog {
+    pub connected: bool,
+    /// Scenes (top first, as shown in OBS).
+    pub scenes: Vec<String>,
+    /// All sources.
+    pub inputs: Vec<String>,
+    /// Sources in each scene (top first).
+    pub items: HashMap<String, Vec<String>>,
+}
+
+impl Catalog {
+    /// Sources of a scene; while they are not known all sources.
+    pub fn sources_of(&self, scene: &str) -> &[String] {
+        match self.items.get(scene) {
+            Some(list) if !list.is_empty() => list,
+            _ => &self.inputs,
+        }
+    }
+
+    /// Scenes that have sources, in OBS's order.
+    pub fn scenes_with_sources(&self) -> Vec<(&String, &Vec<String>)> {
+        self.scenes
+            .iter()
+            .filter_map(|s| Some((s, self.items.get(s).filter(|l| !l.is_empty())?)))
+            .collect()
+    }
+}
+
 impl Obs {
     pub fn status(&self) -> Status {
         if self.link.is_none() {
@@ -122,6 +155,18 @@ impl Obs {
 
     pub fn inputs(&self) -> Vec<String> {
         self.lock().inputs.clone()
+    }
+
+    /// Scenes and sources of OBS as known right now.
+    pub fn catalog(&self) -> Catalog {
+        let connected = self.status() == Status::Connected;
+        let s = self.lock();
+        Catalog {
+            connected,
+            scenes: s.scenes.clone(),
+            inputs: s.inputs.clone(),
+            items: s.items.clone(),
+        }
     }
 
     pub fn last_error(&self) -> Option<String> {
@@ -777,6 +822,8 @@ fn session(
     // open requests: ID → (type, data)
     let mut pending: HashMap<String, (String, Value)> = HashMap::new();
     let mut last_poll = Instant::now() - Duration::from_secs(10);
+    // requests that follow from an answer (sources of every scene)
+    let mut follow_up: Vec<(String, Value)> = Vec::new();
     let lock = || shared.lock().unwrap_or_else(|p| p.into_inner());
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -784,6 +831,7 @@ fn session(
             return String::new();
         }
         let mut out: Vec<(String, Value)> = rx.try_iter().collect();
+        out.append(&mut follow_up);
         if last_poll.elapsed() > Duration::from_secs(3) {
             last_poll = Instant::now();
             out.push(("GetSceneList".into(), json!({})));
@@ -826,6 +874,10 @@ fn session(
                 let ok = d["requestStatus"]["result"].as_bool().unwrap_or(false);
                 let r = &d["responseData"];
                 if !ok {
+                    // a scene that went away between two polls is no error
+                    if kind == "GetSceneItemList" {
+                        continue;
+                    }
                     let comment = d["requestStatus"]["comment"].as_str().unwrap_or("");
                     lock().last_error = Some(format!("{kind}: {comment}"));
                     ctx.request_repaint();
@@ -840,7 +892,22 @@ fn session(
                             .as_str()
                             .unwrap_or("")
                             .to_string();
+                        // what is in each scene, for “show/hide source”
+                        let scenes = s.scenes.clone();
+                        s.items.retain(|scene, _| scenes.contains(scene));
+                        follow_up.extend(
+                            scenes
+                                .into_iter()
+                                .map(|n| ("GetSceneItemList".into(), json!({ "sceneName": n }))),
+                        );
                         ctx.request_repaint();
+                    }
+                    "GetSceneItemList" => {
+                        if let Some(scene) = req["sceneName"].as_str() {
+                            let mut list = names(&r["sceneItems"], "sourceName");
+                            list.reverse();
+                            lock().items.insert(scene.to_string(), list);
+                        }
                     }
                     "GetInputList" => {
                         let mut s = lock();
@@ -962,6 +1029,9 @@ mod tests {
                         json!({"currentProgramSceneName":"Live","scenes":[{"sceneName":"Video"},{"sceneName":"Live"}]})
                     }
                     "GetInputList" => json!({"inputs":[{"inputName":"camera"}]}),
+                    "GetSceneItemList" if v["d"]["requestData"]["sceneName"] == "Live" => {
+                        json!({"sceneItems":[{"sourceName":"logo"},{"sourceName":"camera"}]})
+                    }
                     "GetVideoSettings" => json!({"baseWidth":1920,"baseHeight":1080}),
                     _ => json!({}),
                 };
@@ -1022,6 +1092,19 @@ mod tests {
         let mut obs = Obs::default();
         wait(&mut obs, &e, &ctx, |o| o.scenes().len() == 2);
         assert_eq!(obs.scenes(), vec!["Live".to_string(), "Video".to_string()]);
+        // the sources of every scene, top first – for ready-made blocks
+        wait(&mut obs, &e, &ctx, |o| o.catalog().items.len() == 2);
+        let cat = obs.catalog();
+        assert!(cat.connected);
+        assert_eq!(cat.sources_of("Live"), ["camera", "logo"]);
+        let with: Vec<&str> = cat
+            .scenes_with_sources()
+            .into_iter()
+            .map(|(s, _)| s.as_str())
+            .collect();
+        assert_eq!(with, ["Live"]);
+        // an empty scene: all sources are offered (typed names stay possible)
+        assert_eq!(cat.sources_of("Video"), ["camera"]);
         e.activate(sup);
         e.tick(Duration::from_millis(10));
         let has = |k: &str| seen.lock().unwrap().iter().any(|s| s == k);

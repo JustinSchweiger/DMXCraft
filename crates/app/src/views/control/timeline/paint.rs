@@ -2,6 +2,7 @@
 
 #[allow(unused_imports)]
 use super::*;
+use crate::ui::widgets::dialog::{select_all, text_field, INPUT_H};
 
 /// Header of a track: arrow (sub-tracks), number, eye (mute), lock.
 /// Header of a track: color strip, expand, name (double-click: rename),
@@ -101,14 +102,16 @@ pub(crate) fn track_header(
     let editing = matches!(rename, Some((id, _)) if *id == tr.id);
     if editing {
         if let Some((_, text)) = rename.as_mut() {
-            let te = ui.put(
-                name_rect,
-                egui::TextEdit::singleline(text)
-                    .font(theme::body())
-                    .margin(Vec2::new(4.0, 1.0)),
+            // the field takes the room of icon, name and eye
+            let field = Rect::from_min_max(
+                pos2(kind_rect.left(), top.center().y - INPUT_H / 2.0),
+                pos2(top.right() - theme::SP_XS, top.center().y + INPUT_H / 2.0),
             );
+            let te = ui.put(field, text_field(text).desired_width(field.width()));
             if !te.has_focus() && !te.lost_focus() {
+                // only at the start: focus, the whole name selected
                 te.request_focus();
+                select_all(ui.ctx(), te.id, text);
             }
             let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
             let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -199,7 +202,7 @@ pub(crate) fn track_header(
         if menu::item(ui, MenuItem::new(t("Duplicate")).icon(Icon::Copy)) {
             action = Some(HeaderAction::Duplicate);
         }
-        if menu::item(ui, MenuItem::new(t("Delete")).icon(Icon::Trash)) {
+        if menu::item(ui, MenuItem::new(t("Delete")).icon(Icon::Trash).danger()) {
             action = Some(HeaderAction::Delete);
         }
     });
