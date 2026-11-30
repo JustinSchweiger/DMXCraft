@@ -11,16 +11,15 @@ pub(crate) fn media_role(tr: &dmxcraft_core::timeline::Track) -> Option<(&'stati
     }
     let has = |f: fn(&ClipContent) -> bool| tr.clips.iter().any(|c| f(&c.content));
     if has(|c| matches!(c, ClipContent::Video { .. })) {
-        Some((t("Video"), VIDEO_COLOR))
+        Some((t("Video"), theme::BLOCK_VIDEO))
     } else if has(|c| matches!(c, ClipContent::Audio { .. })) {
-        Some((t("Music"), MUSIC_COLOR))
+        Some((t("Music"), theme::BLOCK_MUSIC))
     } else if has(|c| matches!(c, ClipContent::Obs(_))) {
-        Some(("OBS", OBS_COLOR))
+        Some((t("OBS"), theme::BLOCK_OBS))
     } else {
         None
     }
 }
-pub(crate) const OBS_COLOR: Color32 = Color32::from_rgb(70, 130, 190);
 pub(crate) const VIDEO_EXT: [&str; 6] = ["mp4", "mov", "m4v", "mkv", "webm", "avi"];
 
 pub(crate) fn is_video(path: &std::path::Path) -> bool {

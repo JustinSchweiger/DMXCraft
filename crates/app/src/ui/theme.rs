@@ -529,6 +529,11 @@ pub const WARN: Color32 = Color32::from_rgb(0xfb, 0xbf, 0x24);
 pub const BAND_LOW: Color32 = Color32::from_rgb(0x2f, 0x80, 0xff);
 pub const BAND_MID: Color32 = Color32::from_rgb(0xf5, 0xa5, 0x24);
 pub const BAND_HIGH: Color32 = Color32::from_rgb(0xee, 0xf2, 0xff);
+/// Blocks of a SUPER SCENE timeline without a scene color: video, music,
+/// OBS action.
+pub const BLOCK_VIDEO: Color32 = Color32::from_rgb(130, 105, 190);
+pub const BLOCK_MUSIC: Color32 = Color32::from_rgb(60, 160, 125);
+pub const BLOCK_OBS: Color32 = Color32::from_rgb(70, 130, 190);
 /// Housing color of the DIP switch display.
 pub const DIP_BODY: Color32 = Color32::from_rgb(0x1c, 0x3f, 0x8a);
 

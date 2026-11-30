@@ -87,6 +87,14 @@ impl Rig {
         self.button(pos, PointerButton::Primary, false);
     }
 
+    /// Two clicks in a row, after a pause so earlier clicks do not count in.
+    fn double_click(&mut self, pos: Pos2) {
+        self.time += 1.0;
+        self.click(pos);
+        self.click(pos);
+        self.frame(Vec::new());
+    }
+
     fn drag(&mut self, from: Pos2, to: Pos2) {
         self.frame(vec![Event::PointerMoved(from)]);
         self.button(from, PointerButton::Primary, true);
@@ -221,6 +229,43 @@ fn live_mode_can_jump_but_not_edit() {
     assert_eq!(r.tl().markers[0].time_ms, 5_000);
     r.key(Key::Period);
     assert_eq!(r.st.timeline_cursor, 5_000.0);
+}
+
+#[test]
+fn double_click_renames_marker_and_track_with_the_whole_name_selected() {
+    let mut r = Rig::new();
+    r.tl_mut().add_marker(8_000, "Old");
+    r.tl_mut().tracks[0].name = "Front".into();
+    r.frame(Vec::new());
+    // marker: typing replaces the old name (it was selected as a whole)
+    let at = r.flag(8_000);
+    r.double_click(at);
+    r.frame(vec![Event::Text("Chorus".into())]);
+    r.key(Key::Enter);
+    assert_eq!(r.names(), ["Chorus"]);
+    // Esc keeps the name. The field really is open: M goes into it instead
+    // of dropping a marker at the play position
+    r.double_click(at);
+    r.st.timeline_cursor = 1_000.0;
+    r.key(Key::M);
+    r.frame(vec![Event::Text("Nope".into())]);
+    r.key(Key::Escape);
+    assert_eq!(r.names(), ["Chorus"]);
+    r.key(Key::M);
+    r.key(Key::Escape);
+    assert_eq!(r.tl().markers.len(), 2, "field closed: M works again");
+
+    // track header: the same, in the field of the design system
+    let (area, lanes) = r.view.geom;
+    let head = pos2(area.left() + 70.0, lanes.top() + TRACK_H / 2.0);
+    r.double_click(head);
+    r.frame(vec![Event::Text("Back".into())]);
+    r.key(Key::Enter);
+    assert_eq!(r.tl().tracks[0].name, "Back");
+    r.double_click(head);
+    r.frame(vec![Event::Text("Nope".into())]);
+    r.key(Key::Escape);
+    assert_eq!(r.tl().tracks[0].name, "Back");
 }
 
 /// What OBS reports in the tests: two scenes, one of them with sources.

@@ -615,17 +615,17 @@ impl TimelineView {
                         std::path::Path::new(path)
                             .file_name()
                             .map_or(path.clone(), |n| n.to_string_lossy().into_owned()),
-                        MUSIC_COLOR,
+                        theme::BLOCK_MUSIC,
                         0,
                     ),
                     ClipContent::Video { path, .. } => (
                         std::path::Path::new(path)
                             .file_name()
                             .map_or(path.clone(), |n| n.to_string_lossy().into_owned()),
-                        VIDEO_COLOR,
+                        theme::BLOCK_VIDEO,
                         0,
                     ),
-                    ClipContent::Obs(a) => (obs_label(a), OBS_COLOR, 0),
+                    ClipContent::Obs(a) => (obs_label(a), theme::BLOCK_OBS, 0),
                     ClipContent::Group { group, .. } => (
                         e.show()
                             .scene_group(*group)
@@ -783,17 +783,36 @@ impl TimelineView {
                     double = c.scene();
                 }
                 menu::context(&body, |ui| {
+                    use crate::titlebar::keys;
                     menu::begin(ui);
                     for (a, label, icon, key) in [
-                        (ClipAction::Split, t("Split block"), Icon::Scissors, ""),
-                        (ClipAction::Cut, t("Cut"), Icon::Scissors, "Ctrl+X"),
-                        (ClipAction::Copy, t("Copy"), Icon::Copy, "Ctrl+C"),
-                        (ClipAction::Duplicate, t("Duplicate"), Icon::Copy, "Ctrl+D"),
-                        (ClipAction::Delete, t("Delete"), Icon::Trash, "Del"),
+                        (
+                            ClipAction::Split,
+                            t("Split block"),
+                            Icon::Scissors,
+                            String::new(),
+                        ),
+                        (ClipAction::Cut, t("Cut"), Icon::Scissors, keys::clip("X")),
+                        (ClipAction::Copy, t("Copy"), Icon::Copy, keys::clip("C")),
+                        (
+                            ClipAction::Duplicate,
+                            t("Duplicate"),
+                            Icon::Copy,
+                            keys::clip("D"),
+                        ),
                     ] {
-                        if menu::item(ui, MenuItem::new(label).icon(icon).shortcut(key)) {
+                        if menu::item(ui, MenuItem::new(label).icon(icon).shortcut(&key)) {
                             clip_menu = Some((cid, a));
                         }
+                    }
+                    if menu::item(
+                        ui,
+                        MenuItem::new(t("Delete"))
+                            .icon(Icon::Trash)
+                            .shortcut(keys::delete())
+                            .danger(),
+                    ) {
+                        clip_menu = Some((cid, ClipAction::Delete));
                     }
                     menu::separator(ui);
                     if Timeline::is_light(&c)
@@ -2059,7 +2078,7 @@ fn grid_options(ui: &mut egui::Ui, tl: &mut Timeline, locked: bool) {
         );
     };
     ui.add_enabled_ui(!locked, |ui| {
-        row(ui, "Display", &mut |ui| {
+        row(ui, t("Display"), &mut |ui| {
             for (mode, icon, tip) in [
                 (GridMode::Beat, Icon::MusicNote, t("Beat based")),
                 (GridMode::Time, Icon::Clock, t("Time based")),
@@ -2282,6 +2301,3 @@ impl TimelineView {
         }
     }
 }
-
-const VIDEO_COLOR: Color32 = Color32::from_rgb(130, 105, 190);
-const MUSIC_COLOR: Color32 = Color32::from_rgb(60, 160, 125);

@@ -1271,8 +1271,8 @@ fn block_props(
         );
     };
     caption(ui, t("Block properties"));
+    // nothing selected: the area stays empty
     let Some((cid, name, beat)) = block else {
-        ui.label(egui::RichText::new(t("No selection")).color(theme::text_faint()));
         return false;
     };
     let Some(c) = tl.clip_mut(*cid) else {

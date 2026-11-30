@@ -827,7 +827,6 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("Deleted", "Gelöscht"),
     ("Reset speed", "Geschwindigkeit zurücksetzen"),
     ("Grid options", "Gitter-Optionen"),
-    ("No selection", "Keine Auswahl"),
     ("Copy", "Kopieren"),
     ("Insert new track", "Neue Spur einfügen"),
     ("Offset (ms)", "Offset (ms)"),
