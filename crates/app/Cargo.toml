@@ -55,6 +55,12 @@ fontique = { version = "0.11.1", default-features = false, features = ["system",
 rodio = { version = "0.21.1", default-features = false, features = ["playback", "symphonia-mp3", "symphonia-wav", "symphonia-pcm", "symphonia-flac", "symphonia-vorbis", "symphonia-ogg", "symphonia-aac", "symphonia-isomp4"] }
 socket2 = { version = "0.6", features = ["all"] }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+# Patch list as PDF (patch_export.rs): low-level PDF writer, font subsetting
+# and metrics, stream compression – all pure Rust
+pdf-writer = "0.15"
+subsetter = { version = "0.2.6", default-features = false }
+ttf-parser = "0.25"
+flate2 = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

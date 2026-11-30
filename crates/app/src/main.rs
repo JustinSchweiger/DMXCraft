@@ -21,6 +21,7 @@ mod midi_device;
 mod missing_audio;
 mod obs;
 mod palettes;
+mod patch_export;
 mod profiles;
 mod remote;
 mod settings;

@@ -31,6 +31,7 @@ crates/app     user interface
   src/video_out.rs  video output page for an OBS browser source (follows the timeline clock)
   src/sync/      OSC input (osc.rs), Ableton Link tempo (link.rs), timecode listeners and
                  chase thread (mod.rs); decoding and chase logic in core/src/timecode.rs – docs/SYNC.md
+  src/patch_export.rs  patch list as PDF (File menu): data preparation; patch_export/layout.rs = the two sheets, pdf.rs = PDF canvas
   src/app.rs     frame: header, mode, layout, runtime
   src/ui/system_fonts.rs  system font fallback (color emoji first)
 docs/UI-GUIDELINES.md  binding UI rules – read before UI work
