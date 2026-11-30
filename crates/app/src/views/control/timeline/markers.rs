@@ -226,7 +226,7 @@ impl TimelineView {
             ui,
             MenuItem::new(t("Previous marker"))
                 .icon(Icon::Prev)
-                .shortcut(",")
+                .shortcut("“,”")
                 .enabled(now > 0),
         ) {
             self.jump_marker(tl, e, scene, st, lanes, false, running);
@@ -235,7 +235,7 @@ impl TimelineView {
             ui,
             MenuItem::new(t("Next marker"))
                 .icon(Icon::Next)
-                .shortcut(".")
+                .shortcut("“.”")
                 .enabled(tl.marker_after(now).is_some()),
         ) {
             self.jump_marker(tl, e, scene, st, lanes, true, running);
