@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DMXCraft – DMX lighting control for Linux, Windows and macOS</title>
+  <meta name="description" content="Free DMX lighting control written in Rust: scene banks, effects, SUPER SCENES on a timeline with music, a sound player, a live 3D visualizer, OBS and MIDI. Output over inexpensive USB-DMX cables, Art-Net or sACN.">
+  <meta name="theme-color" content="#0b0e12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#e9ecef" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark light">
+  <link rel="canonical" href="https://justinschweiger.github.io/DMXCraft/">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="stylesheet" href="style.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DMXCraft">
+  <meta property="og:title" content="DMXCraft – DMX lighting control for Linux, Windows and macOS">
+  <meta property="og:description" content="Scene banks, effects, SUPER SCENES with music, a 3D visualizer, OBS and MIDI. Output over USB-DMX, Art-Net or sACN.">
+  <meta property="og:url" content="https://justinschweiger.github.io/DMXCraft/">
+  <meta property="og:image" content="https://justinschweiger.github.io/DMXCraft/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The DMXCraft control view with scene banks, stage plan and programmer">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="DMXCraft home">
+        <img src="assets/logo.png" alt="" width="30" height="30">
+        DMXCraft
+      </a>
+      <nav aria-label="Main">
+        <a class="opt" href="#features">Features</a>
+        <a class="opt" href="#hardware">Hardware</a>
+        <a href="#start">Get started</a>
+        <a class="gh" href="https://github.com/JustinSchweiger/DMXCraft">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= Hero ================= -->
+    <section class="hero" id="top">
+      <div class="wrap">
+        <img class="logo" src="assets/logo.png" alt="" width="88" height="88">
+        <h1>DMXCraft</h1>
+        <p class="pitch">DMX lighting control for Linux, Windows and macOS, written in Rust.</p>
+        <p class="sub">Banks of scenes, a programmer, effects, SUPER SCENES on a timeline with music, a sound
+          player and a live 3D visualizer. Output goes through inexpensive USB-DMX cables, Art-Net or sACN.</p>
+
+        <div class="downloads">
+          <a class="btn primary" href="https://github.com/JustinSchweiger/DMXCraft/releases/latest/download/dmxcraft-x86_64-pc-windows-msvc.msi">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.3z"/></svg>
+            <span>Windows<small>MSI installer, x86_64</small></span>
+          </a>
+          <a class="btn primary" href="https://github.com/JustinSchweiger/DMXCraft/releases/latest/download/DMXCraft-macos-universal.dmg">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8-.7 0-1.8-.8-3-.8C6.9 7.3 5.4 8.2 4.6 9.6c-1.7 2.9-.4 7.2 1.2 9.6.8 1.2 1.7 2.4 2.9 2.4 1.2 0 1.6-.8 3-.8s1.8.8 3 .7c1.3 0 2.1-1.2 2.8-2.3.9-1.3 1.3-2.6 1.3-2.7 0 0-2.4-.9-2.4-3.9zM14.1 5.6c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3z"/></svg>
+            <span>macOS<small>Universal DMG, Apple Silicon + Intel</small></span>
+          </a>
+          <a class="btn primary" href="#install-linux">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-2.2 0-3.6 1.9-3.6 4.6 0 1.3.3 2.3-.5 3.6-1 1.6-2.8 3.6-2.8 6.1 0 .6.1 1.1.3 1.6-.8.3-1.6.8-1.6 1.6 0 1.1 1.5 1.3 3 1.8 1.2.4 2 .9 2.9.9.7 0 1.2-.4 1.6-.9h1.4c.4.5.9.9 1.6.9.9 0 1.7-.5 2.9-.9 1.5-.5 3-.7 3-1.8 0-.8-.8-1.3-1.6-1.6.2-.5.3-1 .3-1.6 0-2.5-1.8-4.5-2.8-6.1-.8-1.3-.5-2.3-.5-3.6C15.6 3.9 14.2 2 12 2zm-1.6 4.2c.5 0 .8.6.8 1.2s-.3 1.1-.7 1.1-.8-.5-.8-1.1.3-1.2.7-1.2zm3.2 0c.4 0 .7.6.7 1.2s-.3 1.1-.8 1.1-.7-.5-.7-1.1.3-1.2.8-1.2zM12 9.3c.8 0 2 .6 2 1s-1.2 1.2-2 1.2-2-.8-2-1.2 1.2-1 2-1z"/></svg>
+            <span>Linux<small>x86_64 and ARM64, shell installer</small></span>
+          </a>
+        </div>
+        <p class="meta">Free and open source (GPL-3.0) ·
+          <a href="https://github.com/JustinSchweiger/DMXCraft/releases/latest">All downloads and release notes</a></p>
+
+        <ul class="pills" aria-label="Highlights">
+          <li>Up to 8 universes</li>
+          <li>2,400+ fixtures</li>
+          <li>English and German UI</li>
+          <li>Auto-update</li>
+          <li>Auto-save and crash recovery</li>
+        </ul>
+
+        <figure class="shot">
+          <img src="assets/control.webp" width="1440" height="900" fetchpriority="high"
+            alt="The DMXCraft control view: scene banks with static scenes, effects and a SUPER SCENE at the top, the stage plan with PARs and moving heads at the bottom left and the programmer with color presets and faders at the bottom right.">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= Features ================= -->
+    <div id="features">
+
+      <!-- Scenes, banks, SUPER SCENES -->
+      <section id="scenes">
+        <div class="wrap feature">
+          <div class="text">
+            <span class="kicker">Scenes and SUPER SCENES</span>
+            <h2>Build your show from scenes, then put them on a timeline</h2>
+            <p>Static scenes, step sequences, fades and zones live in color-coded banks. A programmer with
+              live, edit and blind mode sets the values. SUPER SCENES put scenes and music on one timeline.</p>
+            <ul>
+              <li><strong>Light and media tracks</strong> with scene, audio and video blocks</li>
+              <li><strong>Beat grid</strong> from audio analysis, plus audio triggers</li>
+              <li><strong>Move in black:</strong> moving heads pre-position before a block</li>
+              <li><strong>Scene groups</strong> as reusable blocks; blocks blend over the tracks below or cover them</li>
+              <li><strong>Dimmer and volume curves</strong> per block, with points</li>
+              <li><strong>Live tracking:</strong> moving heads follow points in the room, dragged on a plan or moved with MIDI faders</li>
+            </ul>
+          </div>
+          <figure>
+            <div class="shot">
+              <img src="assets/super-scene.webp" width="1440" height="900" loading="lazy"
+                alt="A SUPER SCENE named Opening act: an audio block with its waveform on track 1 and the scenes Deep blue, Rainbow and Sweep as blocks on tracks 2 and 3, with fade ramps.">
+            </div>
+            <figcaption>A SUPER SCENE: music on the media track, scenes on the light tracks.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- FX -->
+      <section id="fx" class="alt">
+        <div class="wrap feature flip">
+          <div class="text">
+            <span class="kicker violet">Effects</span>
+            <h2>Color, chaser, movement and curve effects</h2>
+            <p>Lay an effect across any group of fixtures and shape it with dimmer, speed, phase and size.
+              Presets and color palettes get you started, and the knobs can be mapped to keys or MIDI.</p>
+            <ul>
+              <li><strong>Color FX:</strong> rainbows and fades across PARs, washes and LED bars</li>
+              <li><strong>Chaser FX:</strong> run light through a group</li>
+              <li><strong>Move FX:</strong> circles, curves, polygons, lines and points for moving heads</li>
+              <li><strong>Curve FX:</strong> sine, triangle, pulse, square, ramp or random curves on any channel</li>
+            </ul>
+          </div>
+          <figure>
+            <div class="shot">
+              <img src="assets/effects.webp" width="1440" height="900" loading="lazy"
+                alt="The Color FX panel of the scene Rainbow with a rainbow gradient and palette; the stage plan shows the PARs in rainbow colors.">
+            </div>
+            <figcaption>A rainbow color effect across all PARs and washes.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Visualizer -->
+      <section id="visualizer">
+        <div class="wrap feature">
+          <div class="text">
+            <span class="kicker pink">3D visualizer</span>
+            <h2>See the show before you get to the venue</h2>
+            <p>Build your venue from trusses, boxes, planes and imported glTF models, hang the fixtures and
+              watch beams, gobos and light spots react to the real DMX output.</p>
+            <ul>
+              <li><strong>Rendered on the GPU</strong> with wgpu: Vulkan or DirectX 12 on Windows and Linux, Metal on macOS</li>
+              <li><strong>Beams in haze</strong>, shadows, bloom and gobos, with focus</li>
+              <li><strong>Quality levels</strong> from Low to Ultra, camera points, its own window for a second screen</li>
+              <li><strong>Venues</strong> are saved with the show or as <code>.dmxvenue</code> files</li>
+            </ul>
+            <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/VISUALIZER.md">Visualizer guide</a>
+          </div>
+          <figure>
+            <div class="shot">
+              <img src="assets/visualizer.webp" width="1440" height="900" loading="lazy"
+                alt="The 3D visualizer: fixtures hanging on a truss send yellow, red, magenta, blue and white light beams through haze onto the stage floor.">
+            </div>
+            <figcaption>Light beams in haze, rendered from the live DMX output.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Sound -->
+      <section id="sound" class="alt">
+        <div class="wrap feature flip">
+          <div class="text">
+            <span class="kicker">SOUND tab</span>
+            <h2>Two decks and jingle pads, right next to the lights</h2>
+            <p>Run music and sound effects from the same app as the lighting. Everything is saved with the
+              show.</p>
+            <ul>
+              <li><strong>Two players</strong> with their own playlists, waveform seeking, cue mark, auto next and repeat</li>
+              <li><strong>Crossfade</strong> between A and B with an adjustable time</li>
+              <li><strong>Jingle pads</strong> in a configurable grid (3 × 4 by default) that play on top</li>
+              <li><strong>Mappable:</strong> every button works from keys and MIDI, even while another tab is open</li>
+            </ul>
+            <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/SOUND.md">Sound guide</a>
+          </div>
+          <figure>
+            <div class="shot">
+              <img src="assets/sound.webp" width="1440" height="900" loading="lazy"
+                alt="The SOUND tab: player A and player B with transport controls and volume faders, the crossfader, two playlists and a grid of jingle pads such as Fanfare, Applause and Drum roll.">
+            </div>
+            <figcaption>Two decks, playlists and jingle pads.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- OBS -->
+      <section id="obs">
+        <div class="wrap feature">
+          <div class="text">
+            <span class="kicker violet">OBS integration</span>
+            <h2>Video in sync with sound and light</h2>
+            <p>Put video blocks on a SUPER SCENE timeline and DMXCraft plays them in OBS (version 28 and
+              later) through obs-websocket 5.</p>
+            <ul>
+              <li><strong>Browser source:</strong> a small local page follows DMXCraft's clock, so picture, sound and light stay together</li>
+              <li><strong>Or a media source</strong> played by OBS, with drift corrected by seeking</li>
+              <li><strong>OBS actions</strong> on the timeline: switch scenes, show or hide sources</li>
+              <li><strong>Sound of videos</strong> plays in DMXCraft, with beat analysis and audio triggers</li>
+            </ul>
+            <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/OBS.md">OBS guide</a>
+          </div>
+          <figure>
+            <div class="shot">
+              <img src="assets/settings-obs.webp" width="766" height="552" loading="lazy"
+                alt="The OBS page in the DMXCraft settings: connect to OBS, address, port, password, video mode set to browser source in sync with DMXCraft, browser source name and picture delay.">
+            </div>
+            <figcaption>Connect to OBS in the settings.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- MIDI and touch -->
+      <section id="control" class="alt">
+        <div class="wrap feature flip">
+          <div class="text">
+            <span class="kicker pink">MIDI and touch</span>
+            <h2>Play the show with your hands</h2>
+            <p>Map scenes, banks, faders and global commands to keys or a MIDI controller, and design your own
+              touch surface.</p>
+            <ul>
+              <li><strong>Keyboard and MIDI mapping:</strong> click a highlighted element, press the key or move the fader</li>
+              <li><strong>MIDI feedback:</strong> controller LEDs show the state, with colors for known controllers</li>
+              <li><strong>Touch surface:</strong> pages with buttons, faders, knobs, color wheels and XY pads</li>
+              <li><strong>Touch remote:</strong> run the surface from a phone or tablet</li>
+            </ul>
+            <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/MAPPING.md">Mapping guide</a> ·
+            <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/TOUCH.md">Touch guide</a>
+          </div>
+          <figure>
+            <!-- PLACEHOLDER: replace with a screenshot of the Touch tab with a designed page
+                 (assets/touch.webp, 1440 x 900), then drop the .placeholder block. -->
+            <div class="placeholder" role="img" aria-label="Screenshot of the touch surface coming soon">
+              <div>
+                <strong>Screenshot coming soon</strong><br>
+                Touch surface with buttons, faders and a color wheel
+              </div>
+            </div>
+          </figure>
+        </div>
+      </section>
+
+      <!-- MCP -->
+      <section id="mcp">
+        <div class="wrap feature">
+          <div class="text">
+            <span class="kicker">AI assistant</span>
+            <h2>Let an AI assistant program with you</h2>
+            <p>DMXCraft has a built-in server for the Model Context Protocol (MCP). An assistant such as Claude
+              can read the running show, patch fixtures, write scenes and effects, build SUPER SCENES, set up
+              the 3D venue and take visualizer screenshots to check its work.</p>
+            <ul>
+              <li><strong>Local only:</strong> listens on 127.0.0.1, requests from web pages are rejected</li>
+              <li><strong>Read-only</strong> while DMXCraft is locked</li>
+              <li><strong>Undo with Ctrl+Z:</strong> every change shows up in the interface immediately</li>
+            </ul>
+            <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/MCP.md">MCP guide</a>
+          </div>
+          <div class="stack">
+            <div class="terminal">
+              <div class="label">Enable it under Edit → Settings → MCP, then connect Claude Code:</div>
+              <pre><code>claude mcp add --transport http dmxcraft http://127.0.0.1:7373/mcp</code></pre>
+            </div>
+            <div class="cards" style="margin-top:0">
+              <div class="card"><span class="tag">Patch</span><p>Search the fixture library, add, update and delete fixtures</p></div>
+              <div class="card"><span class="tag">Scenes</span><p>Create scenes, effects, banks and groups, play and stop them</p></div>
+              <div class="card"><span class="tag">Timeline</span><p>Build SUPER SCENES with scene, audio, video and OBS blocks</p></div>
+              <div class="card"><span class="tag">3D</span><p>Build the venue, place and aim fixtures, take visualizer screenshots</p></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fixture library -->
+      <section id="fixtures" class="alt">
+        <div class="wrap feature flip">
+          <div class="text">
+            <span class="kicker violet">Fixture library</span>
+            <h2>2,400+ fixtures, and your own</h2>
+            <p>The library bundles the Open Fixture Library and the QLC+ fixture definitions. Patch fixtures
+              onto up to 8 universes and place them on the stage plan.</p>
+            <ul>
+              <li><strong>Open Fixture Library and QLC+</strong> built in, including channel ranges for color wheels, gobos and strobe</li>
+              <li><strong>Profile Builder:</strong> create a profile from scratch or adapt an existing one</li>
+              <li><strong>Groups and zones</strong> for selecting fixtures fast</li>
+            </ul>
+          </div>
+          <div class="stack">
+            <figure>
+              <div class="shot">
+                <img src="assets/setup.webp" width="1440" height="900" loading="lazy"
+                  alt="The Setup view: the fixture library on the left, the DMX patch grid with fixtures on universe 1 and the stage plan.">
+              </div>
+              <figcaption>Setup: patch, fixture library and stage plan.</figcaption>
+            </figure>
+            <figure>
+              <div class="shot">
+                <img src="assets/profile-builder.webp" width="1440" height="900" loading="lazy"
+                  alt="The Profile Builder with the channel list of a fixture profile and the value ranges of a channel.">
+              </div>
+              <figcaption>Profile Builder: create or adapt fixture profiles.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hardware -->
+      <section id="hardware">
+        <div class="wrap">
+          <div class="feature">
+            <div class="text">
+              <span class="kicker">Output</span>
+              <h2>Inexpensive USB-DMX cables or the network</h2>
+              <p>Assign an interface to each universe under Edit → Settings → Outputs. Every USB interface
+                serves one universe and is found again by its serial number; Art-Net and sACN can serve
+                several. Without an assignment DMXCraft runs in simulation mode.</p>
+            </div>
+            <figure>
+              <div class="shot">
+                <img src="assets/settings-outputs.webp" width="766" height="552" loading="lazy"
+                  alt="The Outputs page in the DMXCraft settings: eight universes, each with a device dropdown offering Art-Net and sACN, and the Art-Net destination address.">
+              </div>
+              <figcaption>One interface per universe, up to 8 universes.</figcaption>
+            </figure>
+          </div>
+
+          <div class="cards three">
+            <div class="card">
+              <span class="tag">USB · serial</span>
+              <h3>Open DMX USB and clones</h3>
+              <p>FTDI FT232R cables such as the Enttec Open DMX or DSD TECH SH-RS09B. DMXCraft generates the DMX timing.</p>
+            </div>
+            <div class="card">
+              <span class="tag">USB · serial</span>
+              <h3>Enttec DMX USB Pro</h3>
+              <p>And compatibles such as the DMXking ultraDMX Micro and Pro: one message per frame.</p>
+            </div>
+            <div class="card">
+              <span class="tag">USB · HID</span>
+              <h3>Velleman VM116 / K8062</h3>
+              <p>No driver needed.</p>
+            </div>
+            <div class="card">
+              <span class="tag">USB</span>
+              <h3>uDMX</h3>
+              <p>Anyma and clones. On Windows it needs the WinUSB driver once (Zadig).</p>
+            </div>
+            <div class="card">
+              <span class="tag net">Network</span>
+              <h3>Art-Net</h3>
+              <p>UDP to a node or a broadcast address.</p>
+            </div>
+            <div class="card">
+              <span class="tag net">Network</span>
+              <h3>sACN / E1.31</h3>
+              <p>UDP multicast to the group of each universe.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= Getting started ================= -->
+    <section id="start" class="alt">
+      <div class="wrap">
+        <div class="center">
+          <span class="kicker">Getting started</span>
+          <h2>From download to the first scene</h2>
+          <p class="lead">DMXCraft starts with a demo show, so you can try everything without a device.</p>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <h3>Download</h3>
+            <p>Install DMXCraft for Windows, macOS or Linux. It checks for updates on startup and offers them in the title bar.</p>
+          </li>
+          <li>
+            <h3>Patch your fixtures</h3>
+            <p>In <strong>Setup</strong>, pick fixtures from the library, patch them onto a universe and place them on the stage plan.</p>
+          </li>
+          <li>
+            <h3>Build a scene</h3>
+            <p>In <strong>Control</strong>, select fixtures, set colors and positions in the programmer, and save the look as a scene in a bank. Add effects on top.</p>
+          </li>
+          <li>
+            <h3>Go live</h3>
+            <p>Plug in your interface, assign it to a universe under Edit → Settings → Outputs and play your scenes, from the mouse, keys, MIDI or touch.</p>
+          </li>
+        </ol>
+
+        <div class="install">
+          <details>
+            <summary>Windows</summary>
+            <p>Run <a href="https://github.com/JustinSchweiger/DMXCraft/releases/latest/download/dmxcraft-x86_64-pc-windows-msvc.msi"><code>dmxcraft-x86_64-pc-windows-msvc.msi</code></a>, or use PowerShell:</p>
+            <pre><code>powershell -ExecutionPolicy Bypass -c "irm https://github.com/JustinSchweiger/DMXCraft/releases/latest/download/dmxcraft-installer.ps1 | iex"</code></pre>
+            <p>The installer is not code-signed yet. If SmartScreen shows “Windows protected your PC”, click More info → Run anyway.</p>
+          </details>
+          <details>
+            <summary>macOS</summary>
+            <p>Open <a href="https://github.com/JustinSchweiger/DMXCraft/releases/latest/download/DMXCraft-macos-universal.dmg"><code>DMXCraft-macos-universal.dmg</code></a> and drag DMXCraft into Applications. The app is not notarized by Apple: on first launch go to System Settings → Privacy &amp; Security → Open Anyway, or run:</p>
+            <pre><code>xattr -dr com.apple.quarantine /Applications/DMXCraft.app</code></pre>
+          </details>
+          <details id="install-linux" open>
+            <summary>Linux (x86_64, ARM64)</summary>
+            <pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/JustinSchweiger/DMXCraft/releases/latest/download/dmxcraft-installer.sh | sh</code></pre>
+            <p>For serial USB-DMX interfaces your user needs access to <code>/dev/ttyUSB*</code>:
+              <code>sudo usermod -aG dialout $USER</code>, then log in again. The Velleman VM116 and the uDMX
+              need udev rules, see <a href="https://github.com/JustinSchweiger/DMXCraft#dmx-interfaces">DMX interfaces</a> in the README.</p>
+          </details>
+          <details>
+            <summary>Build from source</summary>
+            <p>Requires Rust 1.89 or newer.</p>
+            <pre><code>git clone https://github.com/JustinSchweiger/DMXCraft
+cd DMXCraft
+cargo run --release -p dmxcraft</code></pre>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= Footer ================= -->
+  <footer>
+    <div class="wrap cols">
+      <div>
+        <a class="brand" href="#top">
+          <img src="assets/logo.png" alt="" width="30" height="30" loading="lazy">
+          DMXCraft
+        </a>
+        <p style="margin-top:12px">Licensed under the
+          <a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/LICENSE">GNU General Public License v3</a>.
+          Bundled fixture data: Open Fixture Library (MIT) and QLC+ (Apache-2.0).</p>
+        <p>The workflow is inspired by Daslight 5. DMXCraft is an independent project and not affiliated
+          with Nicolaudie/Daslight. “Daslight” is a trademark of its owner.</p>
+      </div>
+      <div>
+        <h3>Docs</h3>
+        <ul>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft#readme">README</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/MAPPING.md">Keyboard and MIDI mapping</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/TOUCH.md">Touch surfaces</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/VISUALIZER.md">3D visualizer</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/SOUND.md">Sound player</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/OBS.md">OBS integration</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/MCP.md">AI assistant (MCP)</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Project</h3>
+        <ul>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft">Source on GitHub</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/releases">Releases</a></li>
+          <li><a href="https://github.com/JustinSchweiger/DMXCraft/issues">Issues</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
