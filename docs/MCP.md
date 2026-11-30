@@ -44,7 +44,7 @@ sessions).
 | Area | Tools |
 |---|---|
 | Overview | `get_overview`, `list_fixtures`, `list_scenes`, `get_scene`, `get_dmx_output` |
-| Patch | `search_fixture_library`, `add_fixtures`, `update_fixture`, `delete_fixtures` |
+| Patch | `search_fixture_library`, `add_fixtures`, `update_fixture`, `replace_fixtures`, `delete_fixtures` |
 | Groups, banks | `create_group`, `delete_group`, `create_bank`, `update_bank`, `delete_bank` |
 | Scenes | `create_scene`, `update_scene`, `delete_scenes`, `select_scene` |
 | Effects | `describe_effect`, `add_effect`, `update_effect`, `remove_effect` |
@@ -82,6 +82,13 @@ like the Profile Builder, makes the ranges gapless and lists problems
 `search_fixture_library` (with `own_profile`) and can be patched with
 `add_fixtures`; fixtures already patched are updated on save.
 `describe_profile_format` returns a template.
+
+**Replace fixtures:** `replace_fixtures` gives patched fixtures another type
+or DMX mode and keeps what was programmed for them – scene values, mappings
+and live values are translated by function (dimmer, color mixing, pan/tilt
+angles, shutter, color and gobo wheels, zoom). The answer lists per function
+what is carried over, approximated or dropped and the new address of fixtures
+whose footprint no longer fits; `"dry_run": true` only reports.
 
 Effects are controlled through their JSON settings: `describe_effect` returns
 the template, `add_effect`/`update_effect` only take over the fields given.

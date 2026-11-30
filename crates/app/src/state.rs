@@ -182,6 +182,8 @@ pub struct AppState {
     pub builder: Option<crate::views::profile_builder::BuilderRequest>,
     /// Fixture to be renamed in the patch grid.
     pub rename_request: Option<FixtureId>,
+    /// Fixtures to be replaced by another type (SETUP opens the dialog).
+    pub replace_request: Option<Vec<FixtureId>>,
     /// Copied stage plan layout (positions relative to the first fixture).
     pub layout_clipboard: Option<Vec<[f32; 2]>>,
     /// Cut/copied fixtures (patch: Ctrl+X/C/V).
@@ -298,6 +300,7 @@ impl AppState {
             user_profiles: crate::profiles::load_user(),
             builder: None,
             rename_request: None,
+            replace_request: None,
             layout_clipboard: None,
             fixture_clipboard: Vec::new(),
             look_clipboard: None,

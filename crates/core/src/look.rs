@@ -319,7 +319,7 @@ fn to_u8(v: f32) -> u8 {
 }
 
 /// Color of the wheel slot at `v` (0–1 per component).
-fn slot_color(def: &ChannelDef, v: u8) -> Option<[f32; 3]> {
+pub(crate) fn slot_color(def: &ChannelDef, v: u8) -> Option<[f32; 3]> {
     match def.range_at(v)?.effect {
         RangeEffect::Color { rgb } => Some(rgb.map(|c| f32::from(c) / 255.0)),
         RangeEffect::WheelOpen | RangeEffect::Open => Some([1.0; 3]),
@@ -328,7 +328,7 @@ fn slot_color(def: &ChannelDef, v: u8) -> Option<[f32; 3]> {
 }
 
 /// Wheel slot closest to `rgb` (by hue direction and brightness).
-fn nearest_slot(def: &ChannelDef, rgb: [f32; 3]) -> Option<u8> {
+pub(crate) fn nearest_slot(def: &ChannelDef, rgb: [f32; 3]) -> Option<u8> {
     let max = rgb[0].max(rgb[1]).max(rgb[2]);
     if max <= 0.0 {
         return None;

@@ -44,6 +44,7 @@ pub struct Dialog<'a> {
     buttons: Vec<Button>,
     top_right: Option<egui::Pos2>,
     escape: bool,
+    enter: bool,
 }
 
 pub struct DialogResult {
@@ -70,6 +71,7 @@ impl<'a> Dialog<'a> {
             buttons: Vec::new(),
             top_right: None,
             escape: true,
+            enter: true,
         }
     }
 
@@ -118,6 +120,12 @@ impl<'a> Dialog<'a> {
         self.push(label, Kind::Primary, true)
     }
 
+    /// Main action that is only available under a condition (e.g. once
+    /// something is selected); otherwise shown disabled.
+    pub fn primary_if(self, label: &str, enabled: bool) -> Self {
+        self.push(label, Kind::Primary, enabled)
+    }
+
     fn push(mut self, label: &str, kind: Kind, enabled: bool) -> Self {
         self.buttons.push(Button {
             label: label.to_owned(),
@@ -138,6 +146,13 @@ impl<'a> Dialog<'a> {
     /// Esc does not close the dialog (e.g. when Esc cancels an input).
     pub fn keep_on_escape(mut self) -> Self {
         self.escape = false;
+        self
+    }
+
+    /// Enter does not trigger the main action (dialogs with a search field,
+    /// where Enter belongs to the search).
+    pub fn keep_on_enter(mut self) -> Self {
+        self.enter = false;
         self
     }
 
@@ -164,7 +179,8 @@ impl<'a> Dialog<'a> {
 
         let mut clicked = None;
         let mut close = self.escape && ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let enter = frame_nr > opened && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        let enter =
+            self.enter && frame_nr > opened && ctx.input(|i| i.key_pressed(egui::Key::Enter));
 
         let frame = Frame::new()
             .fill(theme::surface())

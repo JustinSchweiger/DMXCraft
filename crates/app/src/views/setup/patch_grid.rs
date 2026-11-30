@@ -83,8 +83,11 @@ impl View for PatchGrid {
             .map(|f| (f.address, ()));
         ui.horizontal(|ui| {
             ui.set_min_height(30.0);
-            Segmented::new(&[(GridMode::Patch, "Patch"), (GridMode::Output, t("Output"))])
-                .show(ui, &mut self.mode);
+            Segmented::new(&[
+                (GridMode::Patch, t("Patch")),
+                (GridMode::Output, t("Output")),
+            ])
+            .show(ui, &mut self.mode);
             ui.add_space(theme::SP_M);
             if ui
                 .add(IconButton::new(Icon::Prev).enabled(self.universe > 0))

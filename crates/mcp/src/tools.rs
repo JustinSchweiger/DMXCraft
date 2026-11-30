@@ -241,6 +241,17 @@ const TOOLS: &[Tool] = &[
         read_only: false,
     },
     Tool {
+        name: "replace_fixtures",
+        title: "Replace fixtures",
+        description: "Replaces patched fixtures by another fixture type or DMX mode and keeps their programming: scene values, mappings and live values are translated by function (dimmer, color mixing, pan/tilt, shutter, wheels, zoom). Returns per function what is carried over, approximated or dropped, and the new address of fixtures whose footprint no longer fits. `dry_run` only reports.",
+        schema: || obj(props! {
+            "ids": ids("Fixture IDs"),
+            "type_key": string("New type from search_fixture_library, e.g. generic/rgbw-par-6ch"),
+            "dry_run": boolean("Only report what would happen (default false)"),
+        }, &["ids", "type_key"]),
+        read_only: false,
+    },
+    Tool {
         name: "delete_fixtures",
         title: "Delete fixtures",
         description: "Removes fixtures from the patch (and from groups, scenes and effects).",
@@ -707,7 +718,10 @@ pub fn call(host: &Host, name: &str, a: &Value) -> R {
         "describe_profile_format" => return crate::profiles::format(),
         _ => {}
     }
-    let user_types = if matches!(name, "search_fixture_library" | "add_fixtures") {
+    let user_types = if matches!(
+        name,
+        "search_fixture_library" | "add_fixtures" | "replace_fixtures"
+    ) {
         crate::profiles::user_types(host.profiles.as_ref())
     } else {
         Vec::new()
@@ -788,6 +802,7 @@ pub fn call(host: &Host, name: &str, a: &Value) -> R {
             r
         }
         "update_fixture" => update_fixture(e, a),
+        "replace_fixtures" => replace_fixtures(e, a, &user_types),
         "delete_fixtures" => {
             let list = id_list(a, "ids")?;
             for id in &list {
@@ -1702,6 +1717,55 @@ fn update_fixture(e: &mut Engine, a: &Value) -> R {
     Ok(fixture_json(e.show(), id))
 }
 
+/// Another type or mode for patched fixtures, keeping their programming
+/// (`dmxcraft_core::replace`).
+fn replace_fixtures(e: &mut Engine, a: &Value, user: &[FixtureType]) -> R {
+    use dmxcraft_core::replace::{apply_to_engine, plan_replace, Status};
+    let key = req_str(a, "type_key")?;
+    let ty = find_type(e.show(), &key, user).ok_or(format!(
+        "Fixture type “{key}” not found – use search_fixture_library first"
+    ))?;
+    let ids: Vec<FixtureId> = id_list(a, "ids")?.into_iter().map(FixtureId).collect();
+    let plan = plan_replace(e.show(), &ids, &ty).map_err(|err| err.to_string())?;
+    let dry_run = a.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
+    if !dry_run {
+        apply_to_engine(e, &plan);
+    }
+    let functions: Vec<Value> = plan
+        .report
+        .iter()
+        .map(|r| {
+            json!({
+                "function": r.function.label(),
+                "status": match r.status {
+                    Status::Carried => "carried",
+                    Status::Approximated => "approximated",
+                    Status::Dropped => "dropped",
+                },
+                "notes": r.notes.iter().map(|n| n.text()).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let fixtures: Vec<Value> = plan
+        .items
+        .iter()
+        .map(|i| {
+            json!({
+                "id": i.id.0, "name": i.name, "universe": i.universe + 1,
+                "address": i.address, "new_address": i.new_address,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "replaced": !dry_run,
+        "type_key": plan.new_type.key,
+        "fixtures": fixtures,
+        "scenes_affected": plan.scenes_affected,
+        "controls_removed": plan.controls_lost,
+        "functions": functions,
+    }))
+}
+
 // ---------- Scenes ----------
 
 fn create_scene(host: &Host, e: &mut Engine, a: &Value) -> R {
@@ -2161,6 +2225,72 @@ mod tests {
         assert!(r.is_err());
         let list = ok(&h, "list_scenes", json!({"bank":bank}));
         assert!(list["scenes"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn replace_fixtures_keeps_the_programming() {
+        let h = host();
+        let added = ok(
+            &h,
+            "add_fixtures",
+            json!({"type_key":"generic/rgb-3ch","count":2,"name":"PAR"}),
+        );
+        let ids: Vec<u64> = added["added"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_u64().unwrap())
+            .collect();
+        let bank = ok(&h, "create_bank", json!({"name":"Colors"}))["bank"]
+            .as_u64()
+            .unwrap();
+        let red = ok(
+            &h,
+            "create_scene",
+            json!({"name":"Red","bank":bank,"steps":[{"fixtures":ids,"set":{"color":"#ff0000"}}]}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let args = json!({"ids":[ids[0]],"type_key":"generic/rgbw-par-6ch","dry_run":true});
+        let dry = ok(&h, "replace_fixtures", args);
+        assert_eq!(dry["replaced"], false);
+        // six channels do not fit in front of PAR 2
+        assert_eq!(dry["fixtures"][0]["new_address"], 7);
+        assert_eq!(dry["scenes_affected"], 1);
+        let list = ok(&h, "list_fixtures", json!({}));
+        assert_eq!(
+            list["fixtures"][0]["address"], 1,
+            "a dry run changes nothing"
+        );
+
+        let done = ok(
+            &h,
+            "replace_fixtures",
+            json!({"ids":[ids[0]],"type_key":"generic/rgbw-par-6ch"}),
+        );
+        assert_eq!(done["replaced"], true);
+        assert!(done["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["function"] == "Color" && f["status"] == "carried"));
+        let scene = ok(&h, "get_scene", json!({"id":red}));
+        let vals = scene["step_list"][0]["values"].as_array().unwrap();
+        let has = |fixture: u64, kind: &str, value: u64| {
+            vals.iter()
+                .any(|v| v["fixture"] == fixture && v["kind"] == kind && v["value"] == value)
+        };
+        assert!(has(ids[0], "Red", 255));
+        // the old PAR had no dimmer channel: the new one is opened
+        assert!(has(ids[0], "Dimmer", 255));
+        assert!(has(ids[1], "Red", 255));
+        assert!(call(
+            &h,
+            "replace_fixtures",
+            &json!({"ids":[ids[0]],"type_key":"generic/rgbw-par-6ch"})
+        )
+        .unwrap_err()
+        .contains("Nothing to replace"));
     }
 
     #[test]
