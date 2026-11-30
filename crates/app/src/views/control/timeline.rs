@@ -16,11 +16,13 @@ use crate::ui::theme;
 use crate::ui::widgets::menu::{self, MenuItem};
 use crate::ui::widgets::{Icon, IconButton};
 
+mod add_menu;
 mod markers;
 mod media;
 mod paint;
 #[cfg(test)]
 mod tests;
+use add_menu::*;
 use markers::*;
 pub(crate) use media::*;
 use paint::*;
@@ -231,6 +233,7 @@ impl TimelineView {
         }
 
         // Toolbar
+        let mut add_pick: Option<(AddBlock, usize, u64)> = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SP_XS;
             super::programmer::mode_switch(ui, &mut st.programmer_mode, st.locked);
@@ -247,6 +250,24 @@ impl TimelineView {
             if (play.clicked() || space) && !st.playback_locked() {
                 toggle_play(e, scene, st.timeline_cursor);
             }
+            super::programmer::tool_separator(ui);
+            // One menu for every block that is added from here (audio, video,
+            // OBS) – at the play position, near the last clicked track
+            let add = ui
+                .add(
+                    IconButton::new(Icon::Plus)
+                        .size(34.0)
+                        .flat()
+                        .enabled(!locked),
+                )
+                .on_hover_text(t("Add block"));
+            menu::dropdown(&add, |ui| {
+                menu::begin(ui);
+                if let Some(what) = add_block_menu(ui, &st.obs.catalog()) {
+                    let at = st.timeline_cursor.max(0.0) as u64;
+                    add_pick = Some((what, self.paste_track.unwrap_or(0), at));
+                }
+            });
             super::programmer::tool_separator(ui);
             let toggle = |ui: &mut egui::Ui, on: &mut bool, icon: Icon, tip: &str| {
                 if ui
@@ -425,13 +446,15 @@ impl TimelineView {
         }
         let menu_pos = self.menu_pos;
         let mut paste_at: Option<(usize, u64)> = None;
+        let paste_key = crate::titlebar::keys::clip("V");
         menu::context(&bg, |ui| {
             menu::begin(ui);
+            // the clicked track and time (on the grid while snapping is on)
             let at = menu_pos
                 .map(|q| {
                     (
                         track_at(q.y).unwrap_or(0),
-                        self.ms_at(q.x, lanes).max(0.0) as u64,
+                        self.snap(self.ms_at(q.x, lanes).max(0.0), &tl, &[], 0) as u64,
                     )
                 })
                 .unwrap_or((0, st.timeline_cursor as u64));
@@ -439,45 +462,38 @@ impl TimelineView {
                 ui,
                 MenuItem::new(t("Paste"))
                     .icon(Icon::Paste)
-                    .shortcut("Ctrl+V"),
+                    .shortcut(&paste_key)
+                    .enabled(!locked),
             ) {
                 paste_at = Some(at);
             }
-            if menu::item(ui, MenuItem::new(t("Add audio…")).icon(Icon::Music)) {
-                let first = !has_audio(&tl);
-                let track = media_track(&mut tl, at.0);
-                if let Some(id) = add_audio_dialog(&mut tl, track, at.1) {
-                    if first {
-                        self.pending_grid = Some(id);
+            // the same menu as the “+” of the toolbar, at the clicked place
+            menu::sub(
+                ui,
+                MenuItem::new(t("Add block"))
+                    .icon(Icon::Plus)
+                    .enabled(!locked),
+                |ui| {
+                    if let Some(what) = add_block_menu(ui, &st.obs.catalog()) {
+                        add_pick = Some((what, at.0, at.1));
                     }
-                }
-            }
-            if menu::item(ui, MenuItem::new(t("Add video…")).icon(Icon::Camera)) {
-                if let Some(path) = rfd::FileDialog::new()
-                    .add_filter(t("Video"), &VIDEO_EXT)
-                    .pick_file()
-                {
-                    let track = media_track(&mut tl, at.0);
-                    let id = add_video(&mut tl, track, at.1, &path.to_string_lossy()).0;
-                    st.timeline_sel = [id].into();
-                }
-            }
-            if menu::item(ui, MenuItem::new(t("Add OBS action")).icon(Icon::Camera)) {
-                let first = st.obs.scenes().into_iter().next().unwrap_or_default();
-                let track = media_track(&mut tl, at.0);
-                let id = tl.add_clip(
-                    track,
-                    ClipContent::Obs(dmxcraft_core::obs::ObsAction::Scene(first)),
-                    at.1,
-                    1000,
-                );
-                st.timeline_sel = [id].into();
-            }
+                },
+            );
             menu::separator(ui);
-            if menu::item(ui, MenuItem::new(t("Grid: time")).icon(Icon::Clock)) {
+            if menu::item(
+                ui,
+                MenuItem::new(t("Grid: time"))
+                    .icon(Icon::Clock)
+                    .enabled(!locked),
+            ) {
                 tl.grid = GridMode::Time;
             }
-            if menu::item(ui, MenuItem::new(t("Grid: beats")).icon(Icon::MusicNote)) {
+            if menu::item(
+                ui,
+                MenuItem::new(t("Grid: beats"))
+                    .icon(Icon::MusicNote)
+                    .enabled(!locked),
+            ) {
                 tl.grid = GridMode::Beat;
             }
             if menu::item(ui, MenuItem::new(t("Show all")).icon(Icon::ZoomFit)) {
@@ -488,6 +504,9 @@ impl TimelineView {
         });
         if let Some((track, at)) = paste_at {
             self.paste(&mut tl, st, track, at);
+        }
+        if let Some((what, track, at)) = add_pick.filter(|_| !locked) {
+            self.add_block(&mut tl, st, what, track, at);
         }
 
         let mut header_action: Option<(usize, HeaderAction)> = None;

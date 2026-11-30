@@ -23,6 +23,7 @@ pub struct MenuItem<'a> {
     enabled: bool,
     checked: bool,
     danger: bool,
+    muted: bool,
     arrow: bool,
     slot: bool,
     tooltip: Option<&'a str>,
@@ -37,6 +38,7 @@ impl<'a> MenuItem<'a> {
             enabled: true,
             checked: false,
             danger: false,
+            muted: false,
             arrow: false,
             slot: true,
             tooltip: None,
@@ -80,6 +82,13 @@ impl<'a> MenuItem<'a> {
     /// Destructive action (delete): red on hover.
     pub fn danger(mut self) -> Self {
         self.danger = true;
+        self
+    }
+
+    /// Secondary entry that still works (e.g. a way out where a list would
+    /// be empty): text in the muted color.
+    pub fn muted(mut self) -> Self {
+        self.muted = true;
         self
     }
 
@@ -130,6 +139,8 @@ impl<'a> MenuItem<'a> {
             theme::DANGER
         } else if self.checked {
             theme::accent()
+        } else if self.muted {
+            theme::text_dim()
         } else {
             theme::text()
         };

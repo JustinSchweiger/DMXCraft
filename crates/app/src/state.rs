@@ -145,6 +145,9 @@ pub struct AppState {
     pub can_redo: bool,
     /// A view asks for undo (`true`) or redo (`false`).
     pub history_request: Option<bool>,
+    /// A view asks for the OBS settings (e.g. “Add block” without a
+    /// connection).
+    pub obs_settings_request: bool,
     /// Something is being dragged or typed in a separate window (3D, Profile
     /// Builder) – undo only takes a step afterwards.
     pub viewport_busy: bool,
@@ -277,6 +280,7 @@ impl AppState {
             can_undo: false,
             can_redo: false,
             history_request: None,
+            obs_settings_request: false,
             viewport_busy: false,
             timeline_cursor: 0.0,
             audio: Default::default(),

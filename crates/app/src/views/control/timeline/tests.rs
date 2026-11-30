@@ -222,3 +222,147 @@ fn live_mode_can_jump_but_not_edit() {
     r.key(Key::Period);
     assert_eq!(r.st.timeline_cursor, 5_000.0);
 }
+
+/// What OBS reports in the tests: two scenes, one of them with sources.
+fn obs_catalog(connected: bool) -> crate::obs::Catalog {
+    crate::obs::Catalog {
+        connected,
+        scenes: vec!["Live".into(), "Video".into()],
+        inputs: vec!["camera".into(), "logo".into()],
+        items: [(
+            "Live".to_string(),
+            vec!["camera".to_string(), "logo".into()],
+        )]
+        .into(),
+    }
+}
+
+/// Click every few pixels down a freshly drawn “Add block” menu and collect
+/// what its entries answer.
+fn picks_of_menu(obs: &crate::obs::Catalog) -> Vec<AddBlock> {
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut time = 0.0;
+    let mut picks: Vec<AddBlock> = Vec::new();
+    let mut frame = |events: Vec<Event>, picks: &mut Vec<AddBlock>| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 400.0))),
+            time: Some(time),
+            events,
+            ..Default::default()
+        };
+        time += 1.0 / 60.0;
+        let mut out = ctx.run_ui(input, |ui| {
+            menu::begin(ui);
+            if let Some(p) = add_block_menu(ui, obs) {
+                if !picks.contains(&p) {
+                    picks.push(p);
+                }
+            }
+        });
+        out.textures_delta.clear();
+    };
+    frame(Vec::new(), &mut picks);
+    for y in (4..260).step_by(6) {
+        let pos = pos2(60.0, y as f32);
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![Event::PointerMoved(pos)], &mut picks);
+        frame(vec![button(true)], &mut picks);
+        frame(vec![button(false)], &mut picks);
+    }
+    picks
+}
+
+#[test]
+fn add_menu_without_obs_offers_the_settings_instead_of_empty_lists() {
+    use dmxcraft_core::obs::ObsAction;
+    let picks = picks_of_menu(&obs_catalog(false));
+    assert_eq!(
+        picks,
+        [
+            AddBlock::Audio,
+            AddBlock::Video,
+            AddBlock::ObsSettings,
+            // preparing a show without OBS: an empty action, typed in later
+            AddBlock::Obs(ObsAction::default()),
+        ]
+    );
+}
+
+#[test]
+fn add_menu_with_obs_lists_scenes_and_sources_in_submenus() {
+    // connected: the OBS entries are submenus (scene, source), a click on
+    // their row adds nothing by itself; the settings entry is gone
+    let picks = picks_of_menu(&obs_catalog(true));
+    assert_eq!(picks, [AddBlock::Audio, AddBlock::Video]);
+}
+
+#[test]
+fn obs_blocks_go_on_a_free_media_track_and_get_selected() {
+    use dmxcraft_core::obs::ObsAction;
+    let mut r = Rig::new();
+    // a music block fills the only media track
+    let music = ClipContent::Audio {
+        path: "song.mp3".into(),
+        offset_ms: 0,
+        length_ms: 180_000,
+        grid: None,
+        segment_grids: Vec::new(),
+        triggers: Vec::new(),
+    };
+    let mut tl = r.tl().clone();
+    let media = tl.tracks.len();
+    tl.add_track_of(None, TrackKind::Media);
+    tl.add_clip(media, music, 0, 180_000);
+    let tracks = tl.tracks.len();
+    let action = ObsAction::Source {
+        scene: "Live".into(),
+        source: "logo".into(),
+        visible: true,
+    };
+    // asked for a light track: the block still lands on media, beside the
+    // music
+    r.view
+        .add_block(&mut tl, &mut r.st, AddBlock::Obs(action.clone()), 0, 30_000);
+    assert_eq!(tl.tracks.len(), tracks + 1, "new media track");
+    let (ti, c) = tl
+        .tracks
+        .iter()
+        .enumerate()
+        .find_map(|(i, tr)| {
+            tr.clips
+                .iter()
+                .find(|c| matches!(c.content, ClipContent::Obs(_)))
+                .map(|c| (i, c.clone()))
+        })
+        .unwrap();
+    assert_eq!(tl.tracks[ti].kind, TrackKind::Media);
+    assert_ne!(ti, media);
+    assert_eq!(c.content, ClipContent::Obs(action));
+    assert_eq!(c.start_ms, 30_000);
+    assert_eq!(r.st.timeline_sel, [c.id].into());
+    // the next one at another time shares that track
+    r.view.add_block(
+        &mut tl,
+        &mut r.st,
+        AddBlock::Obs(ObsAction::Scene("Video".into())),
+        media,
+        60_000,
+    );
+    assert_eq!(tl.tracks.len(), tracks + 1);
+    assert_eq!(tl.tracks[ti].clips.len(), 2);
+    // with overlap allowed the clicked media track is taken as it is
+    tl.allow_overlap = true;
+    assert_eq!(free_media_track(&mut tl, media, 30_000, 1000), media);
+
+    // no connection: the menu entry asks the app for the OBS settings
+    assert!(!r.st.obs_settings_request);
+    r.view
+        .add_block(&mut tl, &mut r.st, AddBlock::ObsSettings, 0, 0);
+    assert!(r.st.obs_settings_request);
+}

@@ -1445,6 +1445,9 @@ impl eframe::App for DmxCraftApp {
             self.settings.viz_quality = self.state.viz_quality.key();
             self.save_settings();
         }
+        if std::mem::take(&mut self.state.obs_settings_request) {
+            self.apply_menu(&ctx, MenuAction::Obs);
+        }
         if let Some(undo) = self.state.history_request.take() {
             self.apply_menu(
                 &ctx,
