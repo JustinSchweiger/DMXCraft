@@ -24,6 +24,7 @@ mod palettes;
 mod patch_export;
 mod profiles;
 mod remote;
+mod scene_import;
 mod settings;
 mod settings_window;
 mod sound;

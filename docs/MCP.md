@@ -54,7 +54,7 @@ sessions).
 | 3D venue | `get_venue`, `set_venue`, `add_venue_object`, `update_venue_object`, `delete_venue_objects`, `place_fixtures` (position, hang on a truss, aim at a point) |
 | 3D visualizer | `get_visualizer`, `set_visualizer` (window, quality, camera), `visualizer_screenshot` (PNG image of the view with the current DMX output) |
 | Profile Builder | `list_profiles`, `get_profile`, `describe_profile_format`, `save_profile`, `delete_profile` |
-| File | `save_show` |
+| File | `save_show`, `import_scenes` (scenes of another show file: without `scenes`/`banks` it lists the file and the fixture match, with them it copies the scenes and what they use into the open show) |
 
 Channel values are given either individually (`{fixture, channel, value}`,
 channel as index, kind such as `"Red"` or name) or conveniently per channel

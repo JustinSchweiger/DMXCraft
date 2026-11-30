@@ -17,6 +17,8 @@ pub const SHOW_EXT: &str = "dmxcraft";
 pub enum Purpose {
     OpenShow,
     SaveShowAs,
+    /// Show file whose scenes are imported (File › Import scenes …).
+    ImportScenes,
 }
 
 pub struct Pending {
@@ -32,7 +34,7 @@ impl Pending {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let mut dialog = rfd::FileDialog::new().add_filter(t("DMXCraft show"), &[SHOW_EXT]);
-            if purpose == Purpose::OpenShow {
+            if purpose != Purpose::SaveShowAs {
                 dialog = dialog.add_filter(t("Older show (JSON)"), &["json"]);
             }
             if let Some(dir) = current.parent().filter(|d| d.is_dir()) {
@@ -40,6 +42,7 @@ impl Pending {
             }
             let result = match purpose {
                 Purpose::OpenShow => dialog.set_title(t("Open show")).pick_file(),
+                Purpose::ImportScenes => dialog.set_title(t("Import scenes")).pick_file(),
                 Purpose::SaveShowAs => {
                     let name = current
                         .file_stem()
