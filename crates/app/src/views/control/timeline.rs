@@ -233,7 +233,7 @@ impl TimelineView {
         }
 
         // Toolbar
-        let mut add_pick: Option<(AddBlock, usize, u64)> = None;
+        let mut add_pick: Option<(AddBlock, Option<usize>, u64)> = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = theme::SP_XS;
             super::programmer::mode_switch(ui, &mut st.programmer_mode, st.locked);
@@ -265,7 +265,7 @@ impl TimelineView {
                 menu::begin(ui);
                 if let Some(what) = add_block_menu(ui, &st.obs.catalog()) {
                     let at = st.timeline_cursor.max(0.0) as u64;
-                    add_pick = Some((what, self.paste_track.unwrap_or(0), at));
+                    add_pick = Some((what, self.paste_track, at));
                 }
             });
             super::programmer::tool_separator(ui);
@@ -475,7 +475,7 @@ impl TimelineView {
                     .enabled(!locked),
                 |ui| {
                     if let Some(what) = add_block_menu(ui, &st.obs.catalog()) {
-                        add_pick = Some((what, at.0, at.1));
+                        add_pick = Some((what, Some(at.0), at.1));
                     }
                 },
             );

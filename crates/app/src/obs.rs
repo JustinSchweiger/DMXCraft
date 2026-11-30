@@ -874,6 +874,10 @@ fn session(
                 let ok = d["requestStatus"]["result"].as_bool().unwrap_or(false);
                 let r = &d["responseData"];
                 if !ok {
+                    // a scene that went away between two polls is no error
+                    if kind == "GetSceneItemList" {
+                        continue;
+                    }
                     let comment = d["requestStatus"]["comment"].as_str().unwrap_or("");
                     lock().last_error = Some(format!("{kind}: {comment}"));
                     ctx.request_repaint();

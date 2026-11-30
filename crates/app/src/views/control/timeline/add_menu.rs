@@ -112,16 +112,30 @@ pub(crate) fn free_media_track(tl: &mut Timeline, ti: usize, at: u64, dur: u64) 
     })
 }
 
+/// Where a media block goes when no track was clicked: the first media
+/// track, otherwise an empty track at the bottom, otherwise a new one – the
+/// upper light tracks stay what they are.
+pub(crate) fn default_media_track(tl: &Timeline) -> usize {
+    let last = tl.tracks.len().saturating_sub(1);
+    tl.tracks
+        .iter()
+        .position(|t| t.kind == TrackKind::Media)
+        .or_else(|| (tl.tracks.get(last)?.clips.is_empty() && last > 0).then_some(last))
+        .unwrap_or(tl.tracks.len())
+}
+
 impl TimelineView {
-    /// Put the picked block on the timeline: near track `track`, at `at` ms.
+    /// Put the picked block on the timeline at `at` ms: near the clicked
+    /// track, without one (toolbar, nothing clicked yet) on the media tracks.
     pub(crate) fn add_block(
         &mut self,
         tl: &mut Timeline,
         st: &mut AppState,
         what: AddBlock,
-        track: usize,
+        track: Option<usize>,
         at: u64,
     ) {
+        let track = track.unwrap_or_else(|| default_media_track(tl));
         match what {
             AddBlock::Audio => {
                 let first = !has_audio(tl);

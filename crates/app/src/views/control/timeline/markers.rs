@@ -166,7 +166,8 @@ impl TimelineView {
         locked: bool,
         running: bool,
     ) {
-        if ui.ctx().egui_wants_keyboard_input() || st.map_learn {
+        // not while typing, and not in mapping mode (keys are tried out there)
+        if ui.ctx().egui_wants_keyboard_input() || st.mapping.is_some() {
             return;
         }
         let (add, prev, next) = ui.input(|i| {

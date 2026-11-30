@@ -268,6 +268,58 @@ fn double_click_renames_marker_and_track_with_the_whole_name_selected() {
     assert_eq!(r.tl().tracks[0].name, "Back");
 }
 
+#[test]
+fn context_menus_add_rename_and_delete_markers() {
+    let mut r = Rig::new();
+    let (area, lanes) = r.view.geom;
+    // right-click on the ruler at 10 s, first entry: “Add marker here”
+    let at = pos2(
+        r.view.x_at(10_000.0, lanes),
+        area.top() + ZOOMBAR_H + RULER_H / 2.0,
+    );
+    r.time += 1.0;
+    r.frame(vec![Event::PointerMoved(at)]);
+    r.button(at, PointerButton::Secondary, true);
+    r.button(at, PointerButton::Secondary, false);
+    r.frame(Vec::new());
+    r.time += 1.0;
+    // entries are 28 px high, below the menu's small margin
+    let entry = |k: f32| at + Vec2::new(40.0, 4.0 + menu::ITEM_H * (k + 0.5));
+    r.click(entry(0.0));
+    r.frame(Vec::new());
+    assert_eq!(r.tl().markers.len(), 1);
+    let m = r.tl().markers[0].clone();
+    assert!(
+        (9_900..=10_100).contains(&m.time_ms),
+        "at the clicked time, not at the play position: {}",
+        m.time_ms
+    );
+    // a new marker starts right in renaming
+    r.frame(vec![Event::Text("Bridge".into())]);
+    r.key(Key::Enter);
+    assert_eq!(r.names(), ["Bridge"]);
+
+    // right-click on the marker, first entry: “Rename”
+    let flag = r.flag(m.time_ms);
+    r.time += 1.0;
+    r.frame(vec![Event::PointerMoved(flag)]);
+    r.button(flag, PointerButton::Secondary, true);
+    r.button(flag, PointerButton::Secondary, false);
+    r.frame(Vec::new());
+    r.time += 1.0;
+    r.click(flag + Vec2::new(40.0, 4.0 + menu::ITEM_H * 0.5));
+    r.frame(Vec::new());
+    r.frame(vec![Event::Text("Outro".into())]);
+    r.key(Key::Enter);
+    assert_eq!(r.names(), ["Outro"]);
+    // the right-click selected the marker: Del removes it
+    r.key(Key::Delete);
+    assert!(r.tl().markers.is_empty());
+    // the lane is gone again, the tracks are back where they were
+    r.frame(Vec::new());
+    assert_eq!(r.view.geom.1.top(), lanes.top());
+}
+
 /// What OBS reports in the tests: two scenes, one of them with sources.
 fn obs_catalog(connected: bool) -> crate::obs::Catalog {
     crate::obs::Catalog {
@@ -372,8 +424,13 @@ fn obs_blocks_go_on_a_free_media_track_and_get_selected() {
     };
     // asked for a light track: the block still lands on media, beside the
     // music
-    r.view
-        .add_block(&mut tl, &mut r.st, AddBlock::Obs(action.clone()), 0, 30_000);
+    r.view.add_block(
+        &mut tl,
+        &mut r.st,
+        AddBlock::Obs(action.clone()),
+        Some(0),
+        30_000,
+    );
     assert_eq!(tl.tracks.len(), tracks + 1, "new media track");
     let (ti, c) = tl
         .tracks
@@ -396,7 +453,7 @@ fn obs_blocks_go_on_a_free_media_track_and_get_selected() {
         &mut tl,
         &mut r.st,
         AddBlock::Obs(ObsAction::Scene("Video".into())),
-        media,
+        Some(media),
         60_000,
     );
     assert_eq!(tl.tracks.len(), tracks + 1);
@@ -408,6 +465,38 @@ fn obs_blocks_go_on_a_free_media_track_and_get_selected() {
     // no connection: the menu entry asks the app for the OBS settings
     assert!(!r.st.obs_settings_request);
     r.view
-        .add_block(&mut tl, &mut r.st, AddBlock::ObsSettings, 0, 0);
+        .add_block(&mut tl, &mut r.st, AddBlock::ObsSettings, None, 0);
     assert!(r.st.obs_settings_request);
+}
+
+#[test]
+fn toolbar_adds_leave_the_upper_light_tracks_alone() {
+    use dmxcraft_core::obs::ObsAction;
+    let mut r = Rig::new();
+    // a new SUPER SCENE: only light tracks, the first one holds a scene
+    let mut tl = r.tl().clone();
+    let n = tl.tracks.len();
+    assert!(n > 1 && tl.tracks.iter().all(|t| t.kind == TrackKind::Light));
+    // nothing clicked yet: the empty track at the bottom becomes the media
+    // track, not track 1
+    assert_eq!(default_media_track(&tl), n - 1);
+    r.view.add_block(
+        &mut tl,
+        &mut r.st,
+        AddBlock::Obs(ObsAction::Scene("Live".into())),
+        None,
+        0,
+    );
+    assert_eq!(tl.tracks.len(), n);
+    assert_eq!(tl.tracks[n - 1].kind, TrackKind::Media);
+    assert_eq!(tl.tracks[n - 1].clips.len(), 1);
+    assert!(tl.tracks[..n - 1]
+        .iter()
+        .all(|t| t.kind == TrackKind::Light));
+    // from now on the media track is the place
+    assert_eq!(default_media_track(&tl), n - 1);
+    // every track in use and no media track: a new one at the end
+    let mut full = r.tl().clone();
+    full.tracks.truncate(1);
+    assert_eq!(default_media_track(&full), 1);
 }
