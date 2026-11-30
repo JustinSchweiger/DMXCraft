@@ -99,7 +99,10 @@ pub enum MenuAction {
     ProfileBuilder,
     Settings,
     CheckUpdates,
-    InstallUpdate,
+    /// Show what the available update brings (with the install button).
+    ShowUpdate,
+    /// Show the changelog of the installed version.
+    WhatsNew,
     ToggleLock,
     /// Set the sound master.
     AudioMaster(f32),
@@ -218,10 +221,10 @@ pub fn show(ui: &mut egui::Ui, info: &TitleInfo<'_>, mode: &mut Mode) -> Vec<Men
                         egui::Button::new(tr!("Update to v{v}", v = v)).fill(theme::accent_dim());
                     if ui
                         .add(b)
-                        .on_hover_text(t("Download new version from GitHub"))
+                        .on_hover_text(t("Show what is new and install"))
                         .clicked()
                     {
-                        actions.push(MenuAction::InstallUpdate);
+                        actions.push(MenuAction::ShowUpdate);
                     }
                 }
                 UpdateBadge::Busy(t) => {
@@ -741,6 +744,11 @@ fn main_menu(ui: &mut egui::Ui, info: &TitleInfo<'_>, actions: &mut Vec<MenuActi
                 ui,
                 MenuItem::new(t("Check for updates")).icon(Icon::Update),
                 MenuAction::CheckUpdates,
+            );
+            act(
+                ui,
+                MenuItem::new(t("What's new")).icon(Icon::ListChecks),
+                MenuAction::WhatsNew,
             );
             act(
                 ui,

@@ -18,7 +18,7 @@ use crate::state::{AppState, Mode, ProgrammerMode};
 use crate::titlebar::{self, MenuAction, TitleInfo, UpdateBadge};
 use crate::ui::theme;
 use crate::ui::widgets::{form, text_field, Dialog, Toggle};
-use crate::updater::{UpdateState, Updater};
+use crate::updater::{InstallKind, UpdateState, Updater};
 use crate::views::control::{ProgrammerView, SceneGridView, ScenePropsView, StageView};
 use crate::views::setup::SetupView;
 use crate::views::windows::Windows;
@@ -70,6 +70,8 @@ pub struct DmxCraftApp {
     settings_open: bool,
     settings_window: SettingsWindow,
     about_open: bool,
+    /// Changelog dialog: for the available update or of this version.
+    changes_open: Option<Changes>,
     /// Open system dialog (Open / Save as).
     file_dialog: Option<file_dialog::Pending>,
     /// Open system dialog of “Export patch list”.
@@ -191,6 +193,7 @@ impl DmxCraftApp {
             settings_open: false,
             settings_window: SettingsWindow::default(),
             about_open: false,
+            changes_open: None,
             live_split: None,
             live_area: egui::Vec2::ZERO,
             live_screen: (0.0, None),
@@ -530,8 +533,9 @@ impl DmxCraftApp {
                 self.settings_open = true;
             }
             MenuAction::CheckUpdates => self.updater.check(ctx.clone(), true),
-            MenuAction::InstallUpdate => self.updater.install(ctx.clone()),
             MenuAction::About => self.about_open = true,
+            MenuAction::ShowUpdate => self.changes_open = Some(Changes::Update),
+            MenuAction::WhatsNew => self.changes_open = Some(Changes::Installed),
             MenuAction::Mapping(kind) => {
                 let st = &mut self.state;
                 st.mapping = if st.mapping == Some(kind) {
@@ -966,7 +970,91 @@ impl DmxCraftApp {
                 });
             self.about_open = open;
         }
+
+        self.changes_dialog(ctx);
     }
+
+    /// What changed: before installing an update (with the install button)
+    /// or for the installed version (Help → “What's new”).
+    fn changes_dialog(&mut self, ctx: &egui::Context) {
+        let Some(kind) = self.changes_open else {
+            return;
+        };
+        let release = match (kind, self.updater.state()) {
+            (Changes::Update, UpdateState::Available(r)) => Some(r),
+            // installed meanwhile, or the check ran again: nothing to offer
+            (Changes::Update, _) => {
+                self.changes_open = None;
+                return;
+            }
+            (Changes::Installed, _) => None,
+        };
+        let installed;
+        let (title, sections, page) = match &release {
+            Some(r) => (
+                tr!("Update to v{v}", v = r.version),
+                r.notes.as_slice(),
+                r.url.clone(),
+            ),
+            None => {
+                installed = installed_changes();
+                (
+                    t("What's new").to_string(),
+                    installed.as_slice(),
+                    format!("{REPO_URL}/releases"),
+                )
+            }
+        };
+        let mut open = true;
+        let mut dialog = Dialog::new(&title).id("changes").width(520.0).height(340.0);
+        dialog = match &release {
+            Some(r) if r.install == InstallKind::Browser => {
+                dialog.cancel(t("Later")).primary(t("Open download page"))
+            }
+            Some(_) => dialog.cancel(t("Later")).primary(t("Install")),
+            None => dialog.cancel(t("Close")),
+        };
+        let result = dialog.show(ctx, &mut open, |ui, _| {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    if sections.iter().all(|s| s.is_empty()) {
+                        ui.label(
+                            egui::RichText::new(t("No notes for this version."))
+                                .color(theme::text_dim()),
+                        );
+                    } else {
+                        crate::changelog::show(ui, sections);
+                    }
+                    ui.add_space(theme::SP_M);
+                    ui.hyperlink_to(t("All releases on GitHub"), &page);
+                });
+        });
+        if result.clicked(1) {
+            self.updater.install(ctx.clone());
+            open = false;
+        }
+        if !open {
+            self.changes_open = None;
+        }
+    }
+}
+
+/// Which changelog the dialog shows.
+#[derive(Clone, Copy, PartialEq)]
+enum Changes {
+    /// What the available update brings.
+    Update,
+    /// What the installed version brought.
+    Installed,
+}
+
+const REPO_URL: &str = "https://github.com/JustinSchweiger/DMXCraft";
+
+/// Changelog of this build: the installed version and the ones before. A
+/// developer build also has the changes that are not released yet.
+fn installed_changes() -> Vec<crate::changelog::Section> {
+    crate::changelog::parse(crate::changelog::EMBEDDED)
 }
 
 impl eframe::App for DmxCraftApp {

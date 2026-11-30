@@ -1,0 +1,46 @@
+# Changelog
+
+What changed in DMXCraft, newest first. Everything a user can notice gets a line
+under "Unreleased"; `scripts/release.ps1` turns that section into the new version.
+The release page and the update dialog in the app show these notes.
+
+## Unreleased
+
+### Added
+- Scenes: play the steps in random order, or jump to one random scene at the end (shuffle button next to "Jump to").
+- SUPER SCENES: named markers on the timeline ruler. M drops one at the play position, comma and period jump to the previous and next marker.
+- SUPER SCENES: one "Add block" menu for audio, video and OBS blocks. With OBS connected it lists the scenes and sources OBS has.
+- Replace a fixture with another model or mode and keep its programming (right-click a fixture in Setup).
+- Import chosen scenes or whole banks from another show file (File menu).
+- Export the patch list as a PDF, as a designed sheet or a plain table (File menu).
+- Time fields: click a number to type it, Tab moves to the next number.
+- The update notice shows what is new before installing, and Help has a "What's new" entry.
+
+### Changed
+- A show has as many universes as its patch uses instead of a fixed eight. Step past the last universe in the patch to open a new one.
+- Settings, Outputs lists only the universes that are in use or have a device.
+- Selecting a fixture on the stage plan shows its universe in the patch.
+
+### Fixed
+- A key mapped to the loop mode of a scene no longer changes a locked scene.
+- Timeline: paste, add and grid entries of the track menu are disabled in LIVE mode and while locked.
+
+## v1.6.0 - 2026-11-30
+
+### Added
+- OSC input, for example from DJ software.
+- Tempo from Ableton Link.
+- SUPER SCENES can chase MIDI timecode and Art-Net timecode.
+
+## v1.5.1 - 2026-11-21
+
+### Fixed
+- macOS: crash when several USB HID interfaces were accessed at the same time.
+
+## v1.5.0 - 2026-11-21
+
+### Added
+- Outputs: Enttec DMX USB Pro and compatibles, uDMX, Art-Net and sACN.
+- Outputs: Velleman VM116 / K8062.
+
+Earlier versions: see the [release pages](https://github.com/JustinSchweiger/DMXCraft/releases).

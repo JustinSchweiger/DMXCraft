@@ -6,6 +6,7 @@ mod app;
 mod audio;
 mod audio_triggers;
 mod autosave;
+mod changelog;
 mod crash;
 mod demo;
 mod desktop;

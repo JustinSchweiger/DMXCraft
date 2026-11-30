@@ -9,6 +9,10 @@
 //! * MSI (Windows): download the new MSI and start `msiexec`; it updates
 //!   the existing installation.
 //! * otherwise (e.g. developer build): open the release page in the browser.
+//!
+//! Together with the release the check fetches the changelog of that version
+//! (`CHANGELOG.md` at the release tag), so the update dialog can show what
+//! changed since the installed version – also across several versions.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -37,6 +41,9 @@ pub struct Release {
     pub version: String,
     pub url: String,
     pub install: InstallKind,
+    /// What changed since the installed version, newest first. Empty if the
+    /// changelog could not be fetched.
+    pub notes: Vec<crate::changelog::Section>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -128,6 +135,7 @@ impl Updater {
                             version,
                             url,
                             install: install_kind(&assets),
+                            notes: release_notes(&tag),
                         })
                     } else {
                         if manual {
@@ -226,6 +234,29 @@ fn latest_release() -> Result<ReleaseInfo, String> {
         })
         .unwrap_or_default();
     Ok((tag, page, assets))
+}
+
+/// Changelog of the release `tag`: the versions above the installed one.
+/// Without a network answer (or for a release from before the changelog)
+/// there are no notes – the update works all the same.
+fn release_notes(tag: &str) -> Vec<crate::changelog::Section> {
+    let url = format!("https://raw.githubusercontent.com/{REPO}/{tag}/CHANGELOG.md");
+    let text = client()
+        .and_then(|c| c.get(url).send().map_err(|e| e.to_string()))
+        .and_then(|r| r.error_for_status().map_err(|e| e.to_string()))
+        .and_then(|r| r.text().map_err(|e| e.to_string()));
+    match text {
+        Ok(text) => notes_since(&text, Updater::current_version()),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// The versions of a changelog that are above `current`.
+fn notes_since(changelog: &str, current: &str) -> Vec<crate::changelog::Section> {
+    crate::changelog::parse(changelog)
+        .into_iter()
+        .filter(|s| is_newer(&s.version, current) && !s.is_empty())
+        .collect()
 }
 
 /// Is `tag` (e.g. “v0.4.0”) above `current` (e.g. “0.3.0”)?
@@ -327,6 +358,32 @@ mod tests {
         assert!(!is_newer("v0.3.9", "0.4.0"));
         assert!(!is_newer("v1.0.0-beta.1", "1.0.0"));
         assert!(!is_newer("kaputt", "0.4.0"));
+    }
+
+    #[test]
+    fn notes_cover_every_version_above_the_installed_one() {
+        let log = "## Unreleased
+- not out yet
+
+## v1.7.0 - 2026-12-01
+- new
+
+            ## v1.6.1 - 2026-11-30
+- fix
+
+## v1.6.0 - 2026-11-29
+- old
+";
+        let versions = |current| -> Vec<String> {
+            notes_since(log, current)
+                .into_iter()
+                .map(|s| s.version)
+                .collect()
+        };
+        // two versions skipped: both are shown, the unreleased part never
+        assert_eq!(versions("1.6.0"), ["1.7.0", "1.6.1"]);
+        assert_eq!(versions("1.6.1"), ["1.7.0"]);
+        assert!(versions("1.7.0").is_empty());
     }
 
     /// Real query to GitHub (network needed): `cargo test -- --ignored`
