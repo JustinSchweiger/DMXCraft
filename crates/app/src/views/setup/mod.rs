@@ -5,6 +5,7 @@
 pub mod fixture_settings;
 pub mod library_panel;
 pub mod patch_grid;
+pub mod replace_dialog;
 pub mod stage_editor;
 pub mod zones;
 
@@ -20,6 +21,7 @@ pub struct SetupView {
     stage: stage_editor::StageEditorView,
     settings: fixture_settings::FixtureSettings,
     library: library_panel::LibraryPanel,
+    replace: replace_dialog::ReplaceDialog,
 }
 
 impl View for SetupView {
@@ -96,5 +98,6 @@ impl View for SetupView {
         egui::CentralPanel::default_margins()
             .frame(area)
             .show(ui, |ui| self.grid.ui(ui, cx));
+        self.replace.ui(ui.ctx(), cx);
     }
 }

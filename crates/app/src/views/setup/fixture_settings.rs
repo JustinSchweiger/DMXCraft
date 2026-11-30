@@ -29,6 +29,7 @@ fn body(ui: &mut egui::Ui, cx: &mut ViewCtx<'_>) {
     {
         let ids: Vec<FixtureId> = cx.state.selected.iter().copied().collect();
         let mut quick = None;
+        let mut replace = false;
         let some = !ids.is_empty();
         // Quick test at the top, as in the programmer: light off/on, center
         ui.horizontal(|ui| {
@@ -54,10 +55,28 @@ fn body(ui: &mut egui::Ui, cx: &mut ViewCtx<'_>) {
                     quick = Some(q);
                 }
             }
+            // another model or mode for the selection, keeping its programming
+            ui.add_space(theme::SP_M);
+            replace = ui
+                .add(
+                    IconButton::new(Icon::Update)
+                        .size(34.0)
+                        .flat()
+                        .enabled(some),
+                )
+                .on_hover_text(t("Replace by another fixture type or mode …"))
+                .clicked();
         });
         ui.add_space(theme::SP_S);
         if let Some(q) = quick {
             quick_action(cx.engine, Layer::Programmer, &ids, q);
+        }
+        if replace {
+            crate::views::fixture_menu::apply(
+                cx.engine,
+                cx.state,
+                crate::views::fixture_menu::FixtureAction::Replace,
+            );
         }
 
         let Some(first) = ids.first().copied() else {

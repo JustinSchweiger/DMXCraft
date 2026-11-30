@@ -19,6 +19,7 @@ pub mod look;
 pub mod mapping;
 pub mod obs;
 pub mod plan;
+pub mod replace;
 pub mod scene_group;
 pub mod show;
 pub mod sound;

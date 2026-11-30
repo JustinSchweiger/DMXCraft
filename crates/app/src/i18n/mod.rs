@@ -173,6 +173,9 @@ mod tests {
             )
             .collect();
         labels.extend(crate::views::fixture_menu::SIZES.iter().map(|(l, _)| *l));
+        use dmxcraft_core::replace::{Function, Note};
+        labels.extend(Function::ALL.iter().map(|f| f.label()));
+        labels.extend(Note::ALL.iter().map(|n| n.text()));
         for l in labels {
             assert!(DE.contains_key(l), "not translated: {l}");
         }

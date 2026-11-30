@@ -34,6 +34,9 @@ pub struct LibraryPanel {
     /// Height of a closed group header incl. spacing (measured), for
     /// skipping headers outside the visible area.
     header_h: f32,
+    /// Used as a picker in a dialog ([`LibraryPanel::picker`]): choosing
+    /// only, nothing can be dragged into the patch and there are no menus.
+    picking: bool,
 }
 
 /// Search hits of one manufacturer: index into `LibIndex::groups`, fixtures.
@@ -192,6 +195,50 @@ impl View for LibraryPanel {
 }
 
 impl LibraryPanel {
+    /// The library as a picker for dialogs: search field and list, filling
+    /// the available space. Returns the chosen fixture type (one mode).
+    pub fn picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        e: &Engine,
+        st: &AppState,
+        focus: bool,
+    ) -> Option<&FixtureType> {
+        self.picking = true;
+        let search = ui.add(
+            text_field(&mut self.query)
+                .hint_text(t("Search fixtures (manufacturer, model, category)"))
+                .desired_width(f32::INFINITY),
+        );
+        if focus {
+            search.request_focus();
+        }
+        ui.add_space(theme::SP_XS);
+        egui::Frame::new()
+            .fill(theme::bg())
+            .inner_margin(egui::Margin::same(4))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("library_picker")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        self.tree(ui, e, &st.imported_types, &st.user_profiles);
+                    });
+            });
+        self.chosen.as_ref()
+    }
+
+    /// Fixture type chosen in the list.
+    pub fn chosen(&self) -> Option<&FixtureType> {
+        self.chosen.as_ref()
+    }
+
+    /// Choose a type as a click in the list does.
+    #[cfg(test)]
+    pub fn choose(&mut self, ty: FixtureType) {
+        self.chosen = Some(ty);
+    }
+
     fn tree(
         &mut self,
         ui: &mut egui::Ui,
@@ -312,7 +359,7 @@ impl LibraryPanel {
                         .show_header(ui, |ui| {
                             // Dragging the header = first mode
                             let r = ui.add(egui::Label::new(&f.name).sense(egui::Sense::drag()));
-                            if let Some(m) = f.modes.first() {
+                            if let Some(m) = f.modes.first().filter(|_| !me.picking) {
                                 if r.drag_started() || r.hovered() {
                                     r.dnd_set_drag_payload(LibraryDrag(m.clone()));
                                 }
@@ -399,6 +446,9 @@ impl LibraryPanel {
         modes: &[FixtureType],
     ) {
         use crate::ui::widgets::menu::{self, MenuItem};
+        if self.picking {
+            return;
+        }
         menu::context(r, |ui| {
             menu::begin(ui);
             if menu::item(
@@ -418,6 +468,9 @@ impl LibraryPanel {
         let menu = |me: &mut Self, r: &egui::Response| {
             use crate::ui::widgets::menu::{self, MenuItem};
             use crate::ui::widgets::Icon;
+            if me.picking {
+                return;
+            }
             menu::context(r, |ui| {
                 menu::begin(ui);
                 menu::title(ui, &name);
@@ -464,7 +517,9 @@ impl LibraryPanel {
                 )
                 .show_header(ui, |ui| {
                     let r = ui.add(egui::Label::new(&name).sense(egui::Sense::click_and_drag()));
-                    r.dnd_set_drag_payload(LibraryDrag(types[0].clone()));
+                    if !self.picking {
+                        r.dnd_set_drag_payload(LibraryDrag(types[0].clone()));
+                    }
                     menu(self, &r);
                 })
                 .body(|ui| {
@@ -512,7 +567,7 @@ impl LibraryPanel {
         }
         // drag directly into the patch
         let r = r.interact(egui::Sense::click_and_drag());
-        if r.drag_started() {
+        if r.drag_started() && !self.picking {
             r.dnd_set_drag_payload(LibraryDrag(ty.clone()));
         }
         r
@@ -525,38 +580,33 @@ impl LibraryPanel {
         ui.label(egui::RichText::new(ty.display_name()).strong());
         let universes = e.show().universes;
         let channels = ty.channel_count();
-        egui::Grid::new("lib_patch_grid")
-            .num_columns(2)
-            .spacing([8.0, 4.0])
-            .show(ui, |ui| {
-                ui.label(t("Name"));
-                if st.patch.name.is_empty() {
-                    st.patch.name = ty.model.clone();
-                }
-                ui.text_edit_singleline(&mut st.patch.name);
-                ui.end_row();
-                ui.label(t("Universe"));
-                ui.add(egui::DragValue::new(&mut st.patch.universe).range(1..=universes));
-                ui.end_row();
-                ui.label(t("Start address"));
-                ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut st.patch.address).range(1..=512));
-                    if ui
-                        .small_button(t("free"))
-                        .on_hover_text(t("First matching free address"))
-                        .clicked()
-                    {
-                        match e.show().next_free_address(st.patch.universe - 1, channels) {
-                            Some(a) => st.patch.address = a,
-                            None => st.error(t("No more room in this universe")),
-                        }
-                    }
-                });
-                ui.end_row();
-                ui.label(t("Count"));
-                ui.add(egui::DragValue::new(&mut st.patch.count).range(1..=128));
-                ui.end_row();
+        if st.patch.name.is_empty() {
+            st.patch.name = ty.model.clone();
+        }
+        crate::ui::widgets::form(ui, "lib_patch_form", |f| {
+            f.row(t("Name"), |ui| {
+                ui.add(text_field(&mut st.patch.name).desired_width(f32::INFINITY));
             });
+            f.row(t("Universe"), |ui| {
+                ui.add(egui::DragValue::new(&mut st.patch.universe).range(1..=universes));
+            });
+            f.row(t("Start address"), |ui| {
+                ui.add(egui::DragValue::new(&mut st.patch.address).range(1..=512));
+                if ui
+                    .small_button(t("free"))
+                    .on_hover_text(t("First matching free address"))
+                    .clicked()
+                {
+                    match e.show().next_free_address(st.patch.universe - 1, channels) {
+                        Some(a) => st.patch.address = a,
+                        None => st.error(t("No more room in this universe")),
+                    }
+                }
+            });
+            f.row(t("Count"), |ui| {
+                ui.add(egui::DragValue::new(&mut st.patch.count).range(1..=128));
+            });
+        });
         let total = u32::from(channels) * u32::from(st.patch.count);
         ui.label(
             egui::RichText::new(tr!(

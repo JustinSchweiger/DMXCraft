@@ -44,6 +44,7 @@ pub struct Dialog<'a> {
     buttons: Vec<Button>,
     top_right: Option<egui::Pos2>,
     escape: bool,
+    enter: bool,
 }
 
 pub struct DialogResult {
@@ -70,6 +71,7 @@ impl<'a> Dialog<'a> {
             buttons: Vec::new(),
             top_right: None,
             escape: true,
+            enter: true,
         }
     }
 
@@ -147,6 +149,13 @@ impl<'a> Dialog<'a> {
         self
     }
 
+    /// Enter does not trigger the main action (dialogs with a search field,
+    /// where Enter belongs to the search).
+    pub fn keep_on_enter(mut self) -> Self {
+        self.enter = false;
+        self
+    }
+
     pub fn show(
         self,
         ctx: &egui::Context,
@@ -170,7 +179,8 @@ impl<'a> Dialog<'a> {
 
         let mut clicked = None;
         let mut close = self.escape && ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let enter = frame_nr > opened && ctx.input(|i| i.key_pressed(egui::Key::Enter));
+        let enter =
+            self.enter && frame_nr > opened && ctx.input(|i| i.key_pressed(egui::Key::Enter));
 
         let frame = Frame::new()
             .fill(theme::surface())

@@ -55,6 +55,8 @@ pub enum FixtureAction {
     NextFreeAddress,
     ShowInSetup,
     Rename,
+    /// Open the “Replace fixture” dialog for the selection.
+    Replace,
     Cut,
     Copy,
     Paste,
@@ -312,6 +314,13 @@ pub fn menu(
     } else {
         act(
             ui,
+            MenuItem::new(t("Replace …"))
+                .icon(Icon::Update)
+                .enabled(some),
+            FixtureAction::Replace,
+        );
+        act(
+            ui,
             MenuItem::new(t("Rename")).icon(Icon::Edit).enabled(n == 1),
             FixtureAction::Rename,
         );
@@ -505,6 +514,12 @@ pub fn apply(e: &mut Engine, st: &mut AppState, action: FixtureAction) {
         FixtureAction::Rename => {
             st.mode = Mode::Setup;
             st.rename_request = ids.first().copied();
+        }
+        FixtureAction::Replace => {
+            if !st.locked && !ids.is_empty() {
+                st.mode = Mode::Setup;
+                st.replace_request = Some(ids);
+            }
         }
         FixtureAction::Copy | FixtureAction::Cut => {
             st.fixture_clipboard = ids
