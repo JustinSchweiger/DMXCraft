@@ -578,7 +578,10 @@ impl LibraryPanel {
             return;
         };
         ui.label(egui::RichText::new(ty.display_name()).strong());
-        let universes = e.show().universes;
+        // up to one universe past the last used one: patching there adds it
+        let universes =
+            (e.show().universe_count() + 1).min(usize::from(dmxcraft_core::MAX_UNIVERSES)) as u8;
+        st.patch.universe = st.patch.universe.clamp(1, universes);
         let channels = ty.channel_count();
         if st.patch.name.is_empty() {
             st.patch.name = ty.model.clone();

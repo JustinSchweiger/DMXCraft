@@ -44,11 +44,42 @@ pub struct PatchGrid {
     /// Keep the name selected until the mouse is released after the
     /// double-click (otherwise the second click puts the cursor into the field).
     rename_fresh: bool,
+    /// Selection as the grid last saw it: fixtures selected since then
+    /// elsewhere (stage plan, groups) bring their universe into view.
+    seen_selection: std::collections::BTreeSet<FixtureId>,
+}
+
+/// Universe to show after the selection changed from `seen` to `selected`:
+/// the one of the fixture selected last, if none of the newly selected
+/// fixtures lies in the universe shown now. A click in the grid itself only
+/// ever selects fixtures of the shown universe, so it never leaves it.
+fn universe_of_new_selection(
+    show: &dmxcraft_core::Show,
+    seen: &std::collections::BTreeSet<FixtureId>,
+    selected: &std::collections::BTreeSet<FixtureId>,
+    order: &[FixtureId],
+    shown: usize,
+) -> Option<usize> {
+    let universe = |id: &FixtureId| show.fixture(*id).map(|f| usize::from(f.universe));
+    let added: Vec<FixtureId> = selected.difference(seen).copied().collect();
+    if added.is_empty() || added.iter().any(|id| universe(id) == Some(shown)) {
+        return None;
+    }
+    // the fixture selected last decides, without an order the first one
+    order
+        .iter()
+        .rev()
+        .find(|id| added.contains(id))
+        .or(added.first())
+        .and_then(universe)
 }
 
 impl View for PatchGrid {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut ViewCtx<'_>) {
-        let universes = usize::from(cx.engine.show().universes);
+        // The show has as many universes as the patch uses. One more can be
+        // opened: patching a fixture there adds it.
+        let used = cx.engine.show().universe_count();
+        let reachable = (used + 1).min(usize::from(dmxcraft_core::MAX_UNIVERSES));
         if std::mem::take(&mut cx.state.show_dmx_levels) {
             self.mode = GridMode::Output;
         }
@@ -59,7 +90,20 @@ impl View for PatchGrid {
                 cx.state.selected.insert(id);
             }
         }
-        self.universe = self.universe.min(universes.saturating_sub(1));
+        if cx.state.selected != self.seen_selection {
+            if let Some(u) = universe_of_new_selection(
+                cx.engine.show(),
+                &self.seen_selection,
+                &cx.state.selected,
+                &cx.state.selection_order,
+                self.universe,
+            ) {
+                self.universe = u;
+            }
+            self.seen_selection = cx.state.selected.clone();
+        }
+        self.universe = self.universe.min(reachable - 1);
+        let universes = used.max(self.universe + 1);
 
         let map = cx.engine.show().address_map(self.universe as u8);
         let free = map.iter().filter(|s| s.is_none()).count();
@@ -83,11 +127,10 @@ impl View for PatchGrid {
             .map(|f| (f.address, ()));
         ui.horizontal(|ui| {
             ui.set_min_height(30.0);
-            Segmented::new(&[
-                (GridMode::Patch, t("Patch")),
-                (GridMode::Output, t("Output")),
-            ])
-            .show(ui, &mut self.mode);
+            // "Patch" stays untranslated: the key "Patch" is the verb of the
+            // patch button ("Patchen"), the tab is the noun
+            Segmented::new(&[(GridMode::Patch, "Patch"), (GridMode::Output, t("Output"))])
+                .show(ui, &mut self.mode);
             ui.add_space(theme::SP_M);
             if ui
                 .add(IconButton::new(Icon::Prev).enabled(self.universe > 0))
@@ -103,10 +146,14 @@ impl View for PatchGrid {
                 ))
                 .strong(),
             );
-            if ui
-                .add(IconButton::new(Icon::Next).enabled(self.universe + 1 < universes))
-                .clicked()
-            {
+            let next = ui.add(IconButton::new(Icon::Next).enabled(self.universe + 1 < reachable));
+            // the step past the last used universe opens an empty one
+            let next = if self.universe + 1 == used {
+                next.on_hover_text(t("New universe"))
+            } else {
+                next
+            };
+            if next.clicked() {
                 self.universe += 1;
             }
             ui.add_space(theme::SP_M);
@@ -584,5 +631,43 @@ fn clip(s: &str, max: usize) -> String {
         s.chars().take(max).collect()
     } else {
         format!("{}...", s.chars().take(max - 3).collect::<String>())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dmxcraft_core::Show;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn selection_from_elsewhere_brings_its_universe_into_view() {
+        let mut show = Show::new("T", 0);
+        for t in dmxcraft_core::library::builtin_fixture_types() {
+            show.upsert_fixture_type(t);
+        }
+        let a = show.add_fixture("A", "generic/dimmer-1ch", 0, 1).unwrap();
+        let b = show.add_fixture("B", "generic/dimmer-1ch", 1, 1).unwrap();
+        let c = show.add_fixture("C", "generic/dimmer-1ch", 3, 1).unwrap();
+        let set = |ids: &[FixtureId]| ids.iter().copied().collect::<BTreeSet<_>>();
+        let go = |seen: &[FixtureId], sel: &[FixtureId], order: &[FixtureId], shown| {
+            universe_of_new_selection(&show, &set(seen), &set(sel), order, shown)
+        };
+
+        // a fixture of another universe is selected on the stage plan
+        assert_eq!(go(&[], &[b], &[b], 0), Some(1));
+        assert_eq!(go(&[b], &[c], &[c], 1), Some(3));
+        // a click in the grid selects within the shown universe: it stays
+        assert_eq!(go(&[], &[a], &[a], 0), None);
+        // added to the selection: the new fixture decides, not the old ones
+        assert_eq!(go(&[a], &[a, c], &[a, c], 0), Some(3));
+        // several at once (group, rubber band): the one selected last
+        assert_eq!(go(&[], &[b, c], &[c, b], 0), Some(1));
+        assert_eq!(go(&[], &[b, c], &[], 0), Some(1), "no order yet: the first");
+        // one of the new ones is in view already: nothing moves
+        assert_eq!(go(&[], &[a, c], &[a, c], 0), None);
+        // only deselected, or a fixture that is gone: nothing moves
+        assert_eq!(go(&[a, b], &[a], &[a], 3), None);
+        assert_eq!(go(&[], &[FixtureId(999)], &[], 0), None);
     }
 }

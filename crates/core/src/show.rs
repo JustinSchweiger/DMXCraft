@@ -11,8 +11,14 @@ use crate::fixture::{ChannelDef, FixtureType};
 
 pub const SHOW_FORMAT_VERSION: u32 = 1;
 
-/// Fixed number of DMX universes of every show.
-pub const UNIVERSES: u8 = 8;
+/// Most DMX universes a show can use. A show has as many universes as its
+/// patch needs ([`Show::universe_count`]); the number is only limited by the
+/// byte the universe of a fixture is stored in.
+pub const MAX_UNIVERSES: u8 = 255;
+
+/// What older versions wrote as the fixed number of universes (they need the
+/// field in the file).
+const LEGACY_UNIVERSES: u8 = 8;
 
 macro_rules! id_type {
     ($name:ident) => {
@@ -709,8 +715,8 @@ pub struct Group {
 pub enum PatchError {
     #[error("Unknown fixture type “{0}”")]
     UnknownType(String),
-    #[error("Universe {0} does not exist (available: {1})")]
-    BadUniverse(u8, u8),
+    #[error("Universe {0} does not exist (highest: {1})")]
+    BadUniverse(u16, u16),
     #[error("Address {address} + {channels} channels does not fit into a universe")]
     OutOfRange { address: u16, channels: u16 },
     #[error("Overlaps with “{0}”")]
@@ -731,9 +737,10 @@ pub enum ShowError {
 pub struct Show {
     pub format_version: u32,
     pub name: String,
-    /// Number of DMX universes – always [`UNIVERSES`] (older files are adjusted
-    /// on load).
-    pub universes: u8,
+    /// Only for older versions, which need this field in the file. Nothing
+    /// reads it: the number of universes follows the patch
+    /// ([`Show::universe_count`]).
+    universes: u8,
     pub fixture_types: Vec<FixtureType>,
     pub fixtures: Vec<Fixture>,
     pub zones: Vec<Zone>,
@@ -770,12 +777,13 @@ impl Default for Show {
 }
 
 impl Show {
-    /// New show. `_universes` is ignored; every show has [`UNIVERSES`] universes.
+    /// New show. `_universes` is ignored: a show has as many universes as its
+    /// patch uses ([`Show::universe_count`]).
     pub fn new(name: impl Into<String>, _universes: u8) -> Self {
         Self {
             format_version: SHOW_FORMAT_VERSION,
             name: name.into(),
-            universes: UNIVERSES,
+            universes: LEGACY_UNIVERSES,
             fixture_types: Vec::new(),
             fixtures: Vec::new(),
             zones: Vec::new(),
@@ -789,6 +797,17 @@ impl Show {
             scene_groups: Vec::new(),
             trackers: Vec::new(),
         }
+    }
+
+    /// Number of DMX universes of the show: up to the highest universe a
+    /// fixture is patched in, at least one. Universes are not created or
+    /// removed, they follow the patch.
+    pub fn universe_count(&self) -> usize {
+        self.fixtures
+            .iter()
+            .map(|f| usize::from(f.universe) + 1)
+            .max()
+            .unwrap_or(1)
     }
 
     /// Older shows: scenes with several steps get the STEPS effect so their
@@ -827,7 +846,7 @@ impl Show {
         if show.format_version > SHOW_FORMAT_VERSION {
             return Err(ShowError::Version(show.format_version));
         }
-        show.universes = UNIVERSES;
+        show.universes = LEGACY_UNIVERSES;
         show.normalize();
         show.refine_channel_kinds();
         Ok(show)
@@ -943,8 +962,12 @@ impl Show {
         let ty = self
             .fixture_type(type_key)
             .ok_or_else(|| PatchError::UnknownType(type_key.into()))?;
-        if universe >= self.universes {
-            return Err(PatchError::BadUniverse(universe + 1, self.universes));
+        // the byte holds one more number than a show has universes
+        if universe == MAX_UNIVERSES {
+            return Err(PatchError::BadUniverse(
+                u16::from(universe) + 1,
+                u16::from(MAX_UNIVERSES),
+            ));
         }
         let channels = ty.channel_count();
         let end = u32::from(address) + u32::from(channels) - 1;
@@ -1086,7 +1109,7 @@ impl Show {
             };
             // find the first free position from (u, a)
             let mut place = None;
-            while u < self.universes && place.is_none() {
+            while u < MAX_UNIVERSES && place.is_none() {
                 let mut addr = a;
                 while u32::from(addr) + u32::from(ch) - 1 <= UNIVERSE_SIZE as u32 {
                     if self.check_placement(&f.type_key, u, addr, None).is_ok() {
@@ -1875,10 +1898,19 @@ mod tests {
             Err(PatchError::OutOfRange { .. })
         ));
         assert!(s.add_fixture("X", "generic/rgbw-par-6ch", 0, 507).is_ok());
+        // universes follow the patch: nothing fixed, only the byte limits them
+        assert_eq!(s.universe_count(), 2);
         assert!(s.add_fixture("X", "generic/dimmer-1ch", 7, 1).is_ok());
+        assert_eq!(s.universe_count(), 8);
+        assert!(s.add_fixture("X", "generic/dimmer-1ch", 11, 1).is_ok());
+        assert_eq!(s.universe_count(), 12);
+        let top = s.fixtures.last().unwrap().id;
+        s.remove_fixture(top);
+        assert_eq!(s.universe_count(), 8, "the unused universes are gone");
+        assert_eq!(Show::new("E", 0).universe_count(), 1);
         assert!(matches!(
-            s.add_fixture("X", "generic/dimmer-1ch", 8, 1),
-            Err(PatchError::BadUniverse(9, 8))
+            s.add_fixture("X", "generic/dimmer-1ch", 255, 1),
+            Err(PatchError::BadUniverse(256, 255))
         ));
         assert!(matches!(
             s.add_fixture("X", "nope", 0, 100),

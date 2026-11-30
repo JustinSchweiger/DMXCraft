@@ -6,7 +6,7 @@
 
 use crate::i18n::t;
 use crate::midi_device::{DeviceModel, MidiDevice};
-use dmxcraft_core::{Engine, UNIVERSES};
+use dmxcraft_core::Engine;
 use dmxcraft_output::DmxDevice;
 use eframe::egui::{self, pos2, vec2, Align2, Sense, Stroke, Ui};
 
@@ -878,15 +878,22 @@ fn outputs(
     });
     ui.add_space(theme::SP_XS);
 
-    // Per universe: device, state, number of patched fixtures
+    // Per universe: device, state, number of patched fixtures. Listed are the
+    // universes the patch uses and those that (still) have a device.
     let show = e.show();
+    let assigned = s
+        .open_dmx
+        .iter()
+        .rposition(|k| !k.is_empty())
+        .map_or(0, |u| u + 1);
+    let universes = show.universe_count().max(assigned);
     egui::Grid::new("settings_universes")
         .num_columns(4)
         .min_col_width(0.0)
         .min_row_height(INPUT_H)
         .spacing(vec2(theme::SP_M, theme::SP_S))
         .show(ui, |ui| {
-            for u in 0..usize::from(UNIVERSES) {
+            for u in 0..universes {
                 let current = s.open_dmx.get(u).filter(|k| !k.is_empty()).cloned();
                 let port = current
                     .as_ref()

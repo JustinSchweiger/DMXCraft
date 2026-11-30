@@ -224,7 +224,7 @@ const TOOLS: &[Tool] = &[
             "type_key": string("Type from search_fixture_library or list_fixtures, e.g. generic/rgbw-par-6ch"),
             "count": int("Count (default 1)"),
             "name": string("Base name, e.g. \"PAR\" → PAR 1, PAR 2 … (default: model name)"),
-            "universe": int("Universe from 1 (default 1)"),
+            "universe": int("Universe from 1 (default 1). A show has as many universes as its patch uses; a higher number adds universes."),
             "address": int("first start address (default 1 = first free)"),
         }, &["type_key"]),
         read_only: false,
@@ -1161,6 +1161,15 @@ fn req_u32(a: &Value, k: &str) -> Result<u32, String> {
 fn opt_u64(a: &Value, k: &str) -> Option<u64> {
     a.get(k).and_then(Value::as_u64)
 }
+/// Universe index (from 0) of the `universe` argument (from 1), if given.
+fn opt_universe(a: &Value) -> Result<Option<u8>, String> {
+    let max = u64::from(dmxcraft_core::MAX_UNIVERSES);
+    match opt_u64(a, "universe") {
+        None => Ok(None),
+        Some(u) if (1..=max).contains(&u) => Ok(Some(u as u8 - 1)),
+        Some(u) => Err(format!("Universe {u} does not exist (1–{max})")),
+    }
+}
 fn req_str(a: &Value, k: &str) -> Result<String, String> {
     opt_str(a, k).ok_or_else(|| format!("`{k}` missing"))
 }
@@ -1445,7 +1454,7 @@ fn overview(e: &Engine) -> R {
     let show = e.show();
     Ok(json!({
         "show": show.name,
-        "universes": show.universes,
+        "universes": show.universe_count(),
         "fixtures": show.fixtures.len(),
         "banks": show.zones.iter().map(|z| json!({
             "id": z.id.0, "name": z.name, "hidden": z.hidden,
@@ -1808,7 +1817,7 @@ fn add_fixtures(e: &mut Engine, a: &Value, user: &[FixtureType]) -> R {
     ))?;
     let count = opt_u64(a, "count").unwrap_or(1).clamp(1, 512) as usize;
     let base = opt_str(a, "name").unwrap_or_else(|| ty.model.clone());
-    let universe = opt_u64(a, "universe").unwrap_or(1).max(1) as u8 - 1;
+    let universe = opt_universe(a)?.unwrap_or(0);
     let address = opt_u64(a, "address").unwrap_or(1).clamp(1, 512) as u16;
     e.show_mut().upsert_fixture_type(ty.clone());
     // Template: names “Base 1” … – paste_fixtures counts on and finds free
@@ -1851,7 +1860,7 @@ fn update_fixture(e: &mut Engine, a: &Value) -> R {
     let id = FixtureId(req_u32(a, "id")?);
     let f = e.show().fixture(id).ok_or("Fixture not found")?.clone();
     if a.get("universe").is_some() || a.get("address").is_some() {
-        let u = opt_u64(a, "universe").map_or(f.universe, |u| u.max(1) as u8 - 1);
+        let u = opt_universe(a)?.unwrap_or(f.universe);
         let ad = opt_u64(a, "address").map_or(f.address, |v| v as u16);
         e.show_mut()
             .repatch_fixture(id, u, ad)
@@ -2727,6 +2736,34 @@ mod tests {
         )
         .is_err());
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn universes_follow_the_patch() {
+        let h = host();
+        let overview = |h: &Host| ok(h, "get_overview", json!({}))["universes"].clone();
+        assert_eq!(overview(&h), 1);
+        let added = ok(
+            &h,
+            "add_fixtures",
+            json!({"type_key":"generic/dimmer-1ch","universe":12}),
+        );
+        assert_eq!(added["added"][0]["universe"], 12);
+        assert_eq!(overview(&h), 12);
+        // the output has that universe now, and none beyond
+        assert!(call(&h, "get_dmx_output", &json!({"universe":12})).is_ok());
+        assert!(call(&h, "get_dmx_output", &json!({"universe":13})).is_err());
+        let id = added["added"][0]["id"].clone();
+        ok(&h, "update_fixture", json!({"id":id,"universe":2}));
+        assert_eq!(overview(&h), 2);
+        // beyond what a show can hold: an error, not another universe
+        assert!(call(
+            &h,
+            "add_fixtures",
+            &json!({"type_key":"generic/dimmer-1ch","universe":300})
+        )
+        .unwrap_err()
+        .contains("300"));
     }
 
     #[test]

@@ -174,8 +174,10 @@ impl Settings {
     /// Output settings for the output layer.
     pub fn output_config(&self) -> dmxcraft_output::OutputConfig {
         dmxcraft_output::OutputConfig {
-            open_dmx: (0..usize::from(dmxcraft_core::UNIVERSES))
-                .map(|u| self.open_dmx.get(u).filter(|k| !k.is_empty()).cloned())
+            open_dmx: self
+                .open_dmx
+                .iter()
+                .map(|k| Some(k.clone()).filter(|k| !k.is_empty()))
                 .collect(),
             network: dmxcraft_output::NetworkConfig {
                 artnet_target: self.artnet_target.trim().to_string(),
@@ -340,7 +342,8 @@ mod tests {
         let cfg = s.output_config();
         assert_eq!(cfg.open_dmx[0], None);
         assert_eq!(cfg.open_dmx[1].as_deref(), Some("A"));
-        assert_eq!(cfg.open_dmx.len(), 8);
+        // only as many universes as are assigned
+        assert_eq!(cfg.open_dmx.len(), 2);
         assert_eq!(s.output_kind(), dmxcraft_output::OutputKind::Devices);
         s.assign_open_dmx(1, None);
         assert!(s.open_dmx.is_empty());

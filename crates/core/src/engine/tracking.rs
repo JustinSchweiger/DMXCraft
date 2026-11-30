@@ -304,7 +304,7 @@ impl Engine {
     }
 
     pub fn render_frame(&self) -> DmxFrame {
-        let mut f = DmxFrame::new(usize::from(self.show.universes));
+        let mut f = DmxFrame::new(self.show.universe_count());
         self.render(&mut f);
         f
     }

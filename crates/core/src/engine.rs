@@ -1225,13 +1225,13 @@ impl Engine {
 
     /// Frame with all edits (preview for stage and faders, also in blind mode).
     pub fn render_monitor(&self) -> DmxFrame {
-        let mut f = DmxFrame::new(usize::from(self.show.universes));
+        let mut f = DmxFrame::new(self.show.universe_count());
         self.render_show(&self.show, true, &mut f);
         f
     }
 
     fn render_show(&self, show: &Show, edit: bool, frame: &mut DmxFrame) {
-        frame.resize(usize::from(show.universes));
+        frame.resize(show.universe_count());
         frame.clear();
 
         // 1) Defaults

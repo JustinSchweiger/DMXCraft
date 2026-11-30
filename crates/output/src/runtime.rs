@@ -48,13 +48,13 @@ impl Runtime {
     pub fn start(engine: Arc<Mutex<Engine>>, mut output: Box<dyn DmxOutput>, hz: u32) -> Self {
         let hz = hz.clamp(1, 60);
         let period = Duration::from_secs_f64(1.0 / f64::from(hz));
-        let universes = usize::from(
-            engine
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .show()
-                .universes,
-        );
+        // the engine resizes the frame to the universes of the patch on every
+        // render
+        let universes = engine
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .show()
+            .universe_count();
         let last_frame = Arc::new(Mutex::new(DmxFrame::new(universes)));
         let status = Arc::new(Mutex::new(OutputStatus::Connecting));
         let stop = Arc::new(AtomicBool::new(false));
