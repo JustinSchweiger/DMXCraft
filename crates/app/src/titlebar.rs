@@ -81,6 +81,8 @@ pub enum MenuAction {
     OpenRecent(String),
     SaveShow,
     SaveShowAs,
+    /// Save the patch list as a PDF (asks for the file).
+    ExportPatchList(crate::patch_export::Variant),
     Undo,
     Redo,
     Quit,
@@ -578,6 +580,28 @@ fn main_menu(ui: &mut egui::Ui, info: &TitleInfo<'_>, actions: &mut Vec<MenuActi
                     .shortcut(&keys::save_as())
                     .enabled(free),
                 MenuAction::SaveShowAs,
+            );
+            menu::separator(ui);
+            menu::sub(
+                ui,
+                MenuItem::new(t("Export patch list"))
+                    .icon(Icon::Export)
+                    .enabled(free),
+                |ui| {
+                    use crate::patch_export::Variant;
+                    act(
+                        ui,
+                        MenuItem::new(t("Designed sheet …"))
+                            .tooltip(t("PDF, A4: show name, summary and one table per universe")),
+                        MenuAction::ExportPatchList(Variant::Designed),
+                    );
+                    act(
+                        ui,
+                        MenuItem::new(t("Plain table …"))
+                            .tooltip(t("PDF, A4: only a compact black-and-white table")),
+                        MenuAction::ExportPatchList(Variant::Plain),
+                    );
+                },
             );
         });
         menu::sub(ui, MenuItem::new(t("Edit")).plain(), |ui| {

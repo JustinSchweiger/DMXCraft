@@ -72,6 +72,8 @@ pub struct DmxCraftApp {
     about_open: bool,
     /// Open system dialog (Open / Save as).
     file_dialog: Option<file_dialog::Pending>,
+    /// Open system dialog of “Export patch list”.
+    patch_export: Option<crate::patch_export::Pending>,
     lock_dialog: Option<LockDialog>,
     /// Hash of the lock password – kept in memory only, forgotten after unlocking.
     lock_hash: Option<String>,
@@ -193,6 +195,7 @@ impl DmxCraftApp {
             mode_before_viz: Mode::Control,
             viz_window_was: false,
             file_dialog: None,
+            patch_export: None,
             lock_dialog: None,
             lock_hash: None,
             state,
@@ -427,6 +430,23 @@ impl DmxCraftApp {
                 }
             }
             MenuAction::SaveShowAs => self.start_file_dialog(ctx, Purpose::SaveShowAs),
+            MenuAction::ExportPatchList(variant) => {
+                let (name, empty) = {
+                    let e = Self::lock(&self.engine);
+                    (self.display_name(&e), e.show().fixtures.is_empty())
+                };
+                if empty {
+                    self.state
+                        .error(t("Nothing to export – no fixtures patched"));
+                } else if self.patch_export.is_none() {
+                    self.patch_export = Some(crate::patch_export::Pending::start(
+                        variant,
+                        &self.state.show_path,
+                        &name,
+                        ctx,
+                    ));
+                }
+            }
             MenuAction::OpenRecent(path) => {
                 if std::path::Path::new(&path).exists() {
                     self.open_show(&path);
@@ -734,6 +754,23 @@ impl DmxCraftApp {
                 }
                 // Saving cancelled: do not close
                 None => self.close_after_save = false,
+            }
+        }
+        // Patch list: file chosen
+        if let Some((variant, result)) = self.patch_export.as_ref().and_then(|d| d.poll()) {
+            self.patch_export = None;
+            if let Some(path) = result {
+                // copy under the lock, draw and write without it
+                let (show, name) = {
+                    let e = Self::lock(&self.engine);
+                    (e.show().clone(), self.display_name(&e))
+                };
+                match crate::patch_export::export(&show, &name, variant, &path) {
+                    Ok(()) => self
+                        .state
+                        .info(tr!("Exported: {path}", path = path.display())),
+                    Err(e) => self.state.error(tr!("Patch list not exported: {e}", e = e)),
+                }
             }
         }
 

@@ -299,7 +299,7 @@ impl PatchGrid {
                 GridMode::Patch => {
                     p.rect_filled(
                         r,
-                        3.0,
+                        theme::R_S,
                         if owner.is_some() {
                             theme::bg()
                         } else {
@@ -317,13 +317,13 @@ impl PatchGrid {
                 GridMode::Output => {
                     let v = data.map_or(0, |d| d[i]);
                     let level = f32::from(v) / 255.0;
-                    p.rect_filled(r, 3.0, theme::raised());
+                    p.rect_filled(r, theme::R_S, theme::raised());
                     if v > 0 {
                         let fill = Rect::from_min_max(
                             pos2(r.left(), r.bottom() - r.height() * level),
                             r.max,
                         );
-                        p.rect_filled(fill, 3.0, theme::accent().gamma_multiply(0.35));
+                        p.rect_filled(fill, theme::R_S, theme::accent().gamma_multiply(0.35));
                     }
                     p.text(
                         r.center(),
@@ -373,12 +373,13 @@ impl PatchGrid {
                         } else {
                             fill
                         };
-                        p.rect_filled(seg, 4.0, fill);
+                        p.rect_filled(seg, theme::R_S, fill);
                         p.rect_stroke(
                             seg,
-                            4.0,
+                            theme::R_S,
                             Stroke::new(
-                                1.0,
+                                // selection: 2 px border in the accent color
+                                if selected { 2.0 } else { 1.0 },
                                 if selected {
                                     theme::accent()
                                 } else {
@@ -406,7 +407,7 @@ impl PatchGrid {
                     GridMode::Output => {
                         p.rect_stroke(
                             seg,
-                            4.0,
+                            theme::R_S,
                             Stroke::new(
                                 if selected { 2.0 } else { 1.0 },
                                 if selected {
@@ -426,8 +427,8 @@ impl PatchGrid {
             let color = if *ok { theme::OK } else { theme::DANGER };
             for (a, b) in segments(*start, *len) {
                 let seg = cell_rect(a).union(cell_rect(b));
-                p.rect_filled(seg, 4.0, color.gamma_multiply(0.25));
-                p.rect_stroke(seg, 4.0, Stroke::new(2.0, color), StrokeKind::Inside);
+                p.rect_filled(seg, theme::R_S, color.gamma_multiply(0.25));
+                p.rect_stroke(seg, theme::R_S, Stroke::new(2.0, color), StrokeKind::Inside);
             }
             if let Some(pt) = pointer {
                 p.text(
