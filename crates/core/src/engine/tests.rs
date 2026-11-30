@@ -916,6 +916,179 @@ fn reverse_plays_steps_backwards() {
     assert_eq!(e.render_frame().get(0, 2), Some(3), "Loop backwards");
 }
 
+/// Sequence of `n` steps (100 ms each, no fade) that set channel 1 of `a`
+/// to 10, 20, 30 …
+fn numbered_steps(a: FixtureId, n: u8) -> Vec<Step> {
+    (1..=n)
+        .map(|v| {
+            let mut st = Step::new(vec![cv(a, 1, v * 10)]);
+            st.hold_ms = 100;
+            st
+        })
+        .collect()
+}
+
+#[test]
+fn random_steps_play_every_step_once_per_cycle() {
+    let (mut s, a, _) = setup();
+    let id = s.add_scene("R", None, numbered_steps(a, 5));
+    s.scene_mut(id).unwrap().settings.random_steps = true;
+    let mut e = Engine::new(s);
+    e.activate(id);
+    // one sample in the middle of every step, 40 cycles
+    let mut played = Vec::new();
+    e.tick(MS(50));
+    for _ in 0..200 {
+        played.push(e.progress(id).unwrap().step);
+        e.tick(MS(100));
+    }
+    let cycles: Vec<&[usize]> = played.chunks(5).collect();
+    for c in &cycles {
+        let mut sorted = c.to_vec();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [0, 1, 2, 3, 4], "every step once per cycle: {c:?}");
+    }
+    for w in played.windows(2) {
+        assert_ne!(w[0], w[1], "no step twice in a row, also across cycles");
+    }
+    assert!(
+        cycles.windows(2).any(|w| w[0] != w[1]),
+        "shuffled anew for every cycle"
+    );
+    assert!(
+        cycles.iter().any(|c| *c != [0, 1, 2, 3, 4]),
+        "not the programmed order"
+    );
+    // the output follows the shuffled step
+    let step = e.progress(id).unwrap().step as u8;
+    assert_eq!(e.render_frame().get(0, 2), Some((step + 1) * 10));
+}
+
+#[test]
+fn random_steps_are_reproducible_and_follow_the_seed() {
+    let run = |seed: Option<u64>| {
+        let (mut s, a, _) = setup();
+        let id = s.add_scene("R", None, numbered_steps(a, 6));
+        s.scene_mut(id).unwrap().settings.random_steps = true;
+        let mut e = Engine::new(s);
+        if let Some(seed) = seed {
+            e.seed_random(seed);
+        }
+        e.activate(id);
+        e.tick(MS(50));
+        (0..60)
+            .map(|_| {
+                let step = e.progress(id).unwrap().step;
+                e.tick(MS(100));
+                step
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(run(None), run(None), "same seed, same order");
+    assert_eq!(run(Some(7)), run(Some(7)));
+    assert_ne!(run(Some(7)), run(Some(8)), "another seed, another order");
+}
+
+#[test]
+fn random_steps_fade_from_the_step_played_before() {
+    let (mut s, a, _) = setup();
+    let mut steps = numbered_steps(a, 5);
+    for st in &mut steps {
+        st.hold_ms = 0;
+        st.fade_ms = 100;
+    }
+    let id = s.add_scene("R", None, steps);
+    s.scene_mut(id).unwrap().settings.random_steps = true;
+    let mut e = Engine::new(s);
+    e.activate(id);
+    e.tick(MS(50));
+    for _ in 0..30 {
+        let from = e.progress(id).unwrap().step as f64;
+        e.tick(MS(100));
+        let to = e.progress(id).unwrap().step as f64;
+        // halfway through the fade: between the two steps that really
+        // followed each other
+        let want = ((from + 1.0) * 10.0 + (to + 1.0) * 10.0) / 2.0;
+        let got = f64::from(e.render_frame().get(0, 2).unwrap());
+        assert!((got - want).abs() <= 1.0, "{from} -> {to}: {got}");
+    }
+}
+
+#[test]
+fn random_steps_count_cycles_seek_and_follow_edits() {
+    let (mut s, a, _) = setup();
+    let id = s.add_scene("R", None, numbered_steps(a, 4));
+    {
+        let sc = s.scene_mut(id).unwrap();
+        sc.loop_mode = LoopMode::Once;
+        sc.settings.repeat_count = 2;
+        sc.settings.random_steps = true;
+    }
+    let mut e = Engine::new(s);
+    e.activate(id);
+    e.tick(MS(50));
+    assert!((e.scene_position(id).unwrap() - 0.125).abs() < 0.01);
+    e.tick(MS(200));
+    assert!(
+        (e.scene_position(id).unwrap() - 0.625).abs() < 0.01,
+        "the position counts along the played order"
+    );
+    e.tick(MS(500));
+    assert!(!e.progress(id).unwrap().finished, "second cycle");
+    e.tick(MS(100));
+    assert!(e.progress(id).unwrap().finished, "ends after two cycles");
+
+    // seek: the rest of the cycle still plays every step once
+    e.activate(id);
+    e.seek(id, 0.5);
+    let mut rest = vec![e.progress(id).unwrap().step];
+    e.tick(MS(150));
+    rest.push(e.progress(id).unwrap().step);
+    e.seek(id, 0.0);
+    let mut cycle = Vec::new();
+    e.tick(MS(50));
+    for _ in 0..4 {
+        cycle.push(e.progress(id).unwrap().step);
+        e.tick(MS(100));
+    }
+    assert_eq!(cycle[2..], rest[..], "seek keeps the order of the cycle");
+    cycle.sort_unstable();
+    assert_eq!(cycle, [0, 1, 2, 3]);
+
+    // switched on while playing: the current step stays, the others follow
+    let sc = e.show_mut().scene_mut(id).unwrap();
+    sc.loop_mode = LoopMode::Loop;
+    sc.settings.random_steps = false;
+    e.activate(id);
+    e.tick(MS(150));
+    assert_eq!(
+        e.progress(id).unwrap().step,
+        1,
+        "in order without the option"
+    );
+    e.show_mut().scene_mut(id).unwrap().settings.random_steps = true;
+    let mut cycle = Vec::new();
+    for _ in 0..4 {
+        cycle.push(e.progress(id).unwrap().step);
+        e.tick(MS(100));
+    }
+    assert_eq!(cycle[0], 1);
+    cycle.sort_unstable();
+    assert_eq!(cycle, [0, 1, 2, 3]);
+
+    // a step removed while playing: the order is dealt anew
+    e.show_mut().scene_mut(id).unwrap().steps.truncate(2);
+    for _ in 0..20 {
+        e.tick(MS(100));
+        assert!(e.progress(id).unwrap().step < 2);
+    }
+    // step keys move along the random order
+    e.set_paused(id, true);
+    let before = e.progress(id).unwrap().step;
+    e.jump_step(id, 1);
+    assert_ne!(e.progress(id).unwrap().step, before);
+}
+
 #[test]
 fn release_modes_and_protection() {
     use crate::show::BankScope;
@@ -980,6 +1153,184 @@ fn repeat_then_release_and_jump() {
     e.tick(Duration::from_millis(100));
     assert!(!e.is_active(first));
     assert!(e.is_active(next));
+}
+
+/// Bank with a short one-shot scene “from” and three scenes it can jump to;
+/// each of them sets channel 1 of the first fixture.
+fn jump_setup() -> (Show, SceneId, [SceneId; 3]) {
+    let (mut s, a, _) = setup();
+    let z = s.add_zone("Z");
+    let mut st = Step::new(vec![cv(a, 1, 9)]);
+    st.hold_ms = 100;
+    let from = s.add_scene("from", Some(z), vec![st]);
+    s.scene_mut(from).unwrap().loop_mode = LoopMode::Once;
+    let to = [1, 2, 3].map(|v| s.add_scene("to", Some(z), vec![Step::new(vec![cv(a, 1, v)])]));
+    (s, from, to)
+}
+
+/// Play `from` to its end `rounds` times; which scenes run after each end.
+fn jump_rounds(e: &mut Engine, from: SceneId, rounds: usize) -> Vec<Vec<SceneId>> {
+    (0..rounds)
+        .map(|_| {
+            e.release_all();
+            e.activate(from);
+            e.tick(MS(150));
+            let mut now = e.active_scenes();
+            now.retain(|s| *s != from);
+            now
+        })
+        .collect()
+}
+
+#[test]
+fn random_jump_starts_one_of_the_selected_scenes() {
+    let (mut s, from, to) = jump_setup();
+    {
+        let st = &mut s.scene_mut(from).unwrap().settings;
+        st.jump_to_scenes = to.to_vec();
+        st.jump_random = true;
+    }
+    let mut e = Engine::new(s);
+    let rounds = jump_rounds(&mut e, from, 60);
+    let picks: Vec<SceneId> = rounds
+        .iter()
+        .map(|r| {
+            assert_eq!(r.len(), 1, "exactly one scene starts");
+            r[0]
+        })
+        .collect();
+    for t in to {
+        assert!(picks.contains(&t), "every selected scene gets its turn");
+    }
+    for w in picks.windows(2) {
+        assert_ne!(w[0], w[1], "never the same scene twice in a row");
+    }
+
+    // without the option all of them start, as before
+    e.show_mut().scene_mut(from).unwrap().settings.jump_random = false;
+    for t in to {
+        e.show_mut().scene_mut(t).unwrap().settings.release_mode = crate::show::BankScope::Off;
+    }
+    assert_eq!(jump_rounds(&mut e, from, 1)[0].len(), 3);
+}
+
+#[test]
+fn random_jump_with_two_scenes_alternates_and_one_repeats() {
+    let (mut s, from, to) = jump_setup();
+    {
+        let st = &mut s.scene_mut(from).unwrap().settings;
+        st.jump_to_scenes = to[..2].to_vec();
+        st.jump_random = true;
+    }
+    let mut e = Engine::new(s);
+    let picks: Vec<SceneId> = (jump_rounds(&mut e, from, 10).iter())
+        .map(|r| r[0])
+        .collect();
+    for w in picks.windows(2) {
+        assert_ne!(w[0], w[1]);
+    }
+    // a single candidate has no alternative; stale and own entries are skipped
+    e.show_mut()
+        .scene_mut(from)
+        .unwrap()
+        .settings
+        .jump_to_scenes = vec![to[2], from, SceneId(9999)];
+    for r in jump_rounds(&mut e, from, 5) {
+        assert_eq!(r, [to[2]]);
+    }
+    // only itself selected: nothing starts
+    let jumps = |e: &mut Engine, list: Vec<SceneId>| {
+        e.show_mut()
+            .scene_mut(from)
+            .unwrap()
+            .settings
+            .jump_to_scenes = list;
+    };
+    jumps(&mut e, vec![from]);
+    assert!(jump_rounds(&mut e, from, 1)[0].is_empty());
+    // only scenes that no longer exist: like no selection (the bank)
+    jumps(&mut e, vec![SceneId(9999)]);
+    for r in jump_rounds(&mut e, from, 5) {
+        assert!(r.len() == 1 && to.contains(&r[0]));
+    }
+}
+
+#[test]
+fn random_jump_without_selection_picks_another_scene_of_the_bank() {
+    let (mut s, from, to) = jump_setup();
+    let other = s.add_zone("Other");
+    let outside = s.add_scene("out", Some(other), vec![Step::new(Vec::new())]);
+    let hidden = to[2];
+    s.scene_mut(hidden).unwrap().hidden = true;
+    let empty = s.add_scene("empty", s.scene(from).unwrap().zone, Vec::new());
+    s.scene_mut(from).unwrap().settings.jump_random = true;
+    let mut e = Engine::new(s);
+    let picks: Vec<SceneId> = jump_rounds(&mut e, from, 40)
+        .iter()
+        .map(|r| {
+            assert_eq!(r.len(), 1);
+            r[0]
+        })
+        .collect();
+    assert!(picks.contains(&to[0]) && picks.contains(&to[1]));
+    for p in &picks {
+        assert!(
+            ![from, outside, hidden, empty].contains(p),
+            "only other visible scenes of the same bank"
+        );
+    }
+    // a scene without a bank has no bank to pick from
+    e.show_mut().scene_mut(from).unwrap().zone = None;
+    assert!(jump_rounds(&mut e, from, 1)[0].is_empty());
+}
+
+#[test]
+fn random_jump_also_at_an_early_end_and_per_scene() {
+    let (mut s, from, to) = jump_setup();
+    {
+        let st = &mut s.scene_mut(from).unwrap().settings;
+        st.jump_to_scenes = to.to_vec();
+        st.jump_random = true;
+    }
+    let mut e = Engine::new(s);
+    let mut picks = Vec::new();
+    for _ in 0..20 {
+        e.release_all();
+        e.activate(from);
+        e.end_scene(from);
+        assert!(!e.is_active(from));
+        let now = e.active_scenes();
+        assert_eq!(now.len(), 1);
+        picks.push(now[0]);
+    }
+    for w in picks.windows(2) {
+        assert_ne!(w[0], w[1]);
+    }
+    // a chain of scenes that each jump at random never stalls
+    for t in to {
+        let sc = e.show_mut().scene_mut(t).unwrap();
+        sc.loop_mode = LoopMode::Once;
+        sc.steps[0].hold_ms = 100;
+        sc.settings.jump_random = true;
+    }
+    e.release_all();
+    e.activate(to[0]);
+    let mut last = to[0];
+    for _ in 0..30 {
+        e.tick(MS(150));
+        let now = e.active_scenes();
+        assert_eq!(now.len(), 1, "one scene of the bank is running");
+        assert_ne!(now[0], last, "a scene never picks itself");
+        last = now[0];
+    }
+}
+
+#[test]
+fn random_options_are_off_in_older_shows() {
+    let st: crate::show::SceneSettings =
+        serde_json::from_str(r#"{"reverse":true,"jump_to_scenes":[3]}"#).unwrap();
+    assert!(st.reverse && !st.random_steps && !st.jump_random);
+    assert_eq!(st.jump_to_scenes, [SceneId(3)]);
 }
 
 #[test]

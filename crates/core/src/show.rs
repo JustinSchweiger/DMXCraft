@@ -513,6 +513,9 @@ pub struct SceneSettings {
     pub fade_speed: u8,
     /// Play the steps backwards.
     pub reverse: bool,
+    /// Play the steps in random order: every step once per cycle, shuffled
+    /// anew for every cycle.
+    pub random_steps: bool,
     /// Priority: the higher priority wins on overlaps, even if a lower one was
     /// started later.
     pub priority: i8,
@@ -520,6 +523,9 @@ pub struct SceneSettings {
     pub repeat_count: u16,
     /// At the end (after the cycles) start these scenes.
     pub jump_to_scenes: Vec<SceneId>,
+    /// “Jump to” starts only one scene, picked at random from
+    /// `jump_to_scenes` – without a selection any other scene of the bank.
+    pub jump_random: bool,
     /// At the end (after the cycles) release.
     pub release_at_end: bool,
     /// Which running scenes are released on start.
@@ -551,9 +557,11 @@ impl Default for SceneSettings {
             fade_out_ms: 0,
             fade_speed: 10,
             reverse: false,
+            random_steps: false,
             priority: 0,
             repeat_count: 1,
             jump_to_scenes: Vec::new(),
+            jump_random: false,
             release_at_end: false,
             release_mode: BankScope::Bank,
             protect: BankScope::Off,

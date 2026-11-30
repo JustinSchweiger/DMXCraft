@@ -17,6 +17,7 @@ use crate::dmx::DmxFrame;
 use crate::fixture::ChannelKind;
 use crate::show::{ChannelRef, FixtureId, FixtureLimits, LoopMode, SceneId, Show};
 
+mod random;
 mod tracking;
 
 /// Upper limit for step changes per tick (protection against endless loops
@@ -42,6 +43,9 @@ struct PlayingScene {
     cycles: u32,
     /// Effect time in ms (runs with speed, stands still when paused).
     fx_ms: f64,
+    /// Random step order (`SceneSettings::random_steps`); `None`: the steps
+    /// run in their order.
+    shuffle: Option<random::Shuffle>,
 }
 
 /// Fade in/out state of a scene (level 0..=1).
@@ -90,6 +94,8 @@ pub struct Engine {
     /// LIVE TRACKING per fixture: pan/tilt (16 bit) and how far it covers
     /// the other sources (fades in on start, out on release).
     tracking: HashMap<FixtureId, Track>,
+    /// Generator and memory for “Jump to: random” and the random step order.
+    random: random::Random,
 }
 
 /// Pan/tilt of a following fixture.
@@ -153,6 +159,7 @@ impl Engine {
             tempo: 1.0,
             move_hold: None,
             tracking: HashMap::default(),
+            random: random::Random::default(),
         }
     }
 
@@ -174,6 +181,7 @@ impl Engine {
         self.programmer.clear();
         self.live.clear();
         self.blind_show = None;
+        self.random.forget();
     }
 
     /// Removes playback/programmer state that is no longer valid after show
@@ -256,6 +264,15 @@ impl Engine {
             return;
         }
         let (scene_reverse, scene_len) = (scene.settings.reverse, scene.steps.len());
+        let shuffle = scene
+            .settings
+            .random_steps
+            .then(|| random::Shuffle::start(&mut self.random, scene_len));
+        let first = match &shuffle {
+            Some(s) => s.current(),
+            None if scene_reverse => scene_len - 1,
+            None => 0,
+        };
         let zone = scene.zone;
         let mode = scene.settings.release_mode.clone();
         let show = &self.show;
@@ -278,7 +295,7 @@ impl Engine {
         self.playing.push(PlayingScene {
             scene: id,
             seq: self.next_seq,
-            step: if scene_reverse { scene_len - 1 } else { 0 },
+            step: first,
             elapsed_ms: 0.0,
             first_entry: true,
             finished: false,
@@ -287,6 +304,7 @@ impl Engine {
             releasing: None,
             cycles: 0,
             fx_ms: 0.0,
+            shuffle,
         });
         self.next_seq += 1;
     }
@@ -319,11 +337,20 @@ impl Engine {
         if scene.timeline().is_none() {
             p.fx_ms = target + f64::from(p.cycles) * total as f64;
         }
-        for (i, st) in scene.steps.iter().enumerate() {
-            let d = st.duration_ms() as f64;
-            if target < d || i + 1 == scene.steps.len() {
+        // with a random step order the position counts along that order
+        let len = scene.steps.len();
+        let order: Vec<usize> = match p.shuffle.as_ref().filter(|s| s.fits(len)) {
+            Some(s) => s.order().to_vec(),
+            None => (0..len).collect(),
+        };
+        for (k, &i) in order.iter().enumerate() {
+            let d = scene.steps[i].duration_ms() as f64;
+            if target < d || k + 1 == len {
                 p.step = i;
                 p.elapsed_ms = target.min(d);
+                if let Some(s) = p.shuffle.as_mut().filter(|s| s.fits(len)) {
+                    s.seek(k);
+                }
                 return;
             }
             target -= d;
@@ -350,10 +377,16 @@ impl Engine {
             .find(|p| p.scene == id && p.releasing.is_none())?;
         let scene = self.show.scene(id)?;
         let total = scene.duration_ms().max(1) as f64;
-        let before: u64 = scene.steps[..p.step.min(scene.steps.len())]
-            .iter()
-            .map(|s| s.duration_ms())
-            .sum();
+        let len = scene.steps.len();
+        let before: u64 = match p.shuffle.as_ref().filter(|s| s.fits(len)) {
+            Some(s) => (s.played().iter())
+                .map(|&i| scene.steps[i].duration_ms())
+                .sum(),
+            None => scene.steps[..p.step.min(len)]
+                .iter()
+                .map(|s| s.duration_ms())
+                .sum(),
+        };
         Some(((before as f64 + p.elapsed_ms) / total).clamp(0.0, 1.0) as f32)
     }
 
@@ -413,7 +446,10 @@ impl Engine {
         }
         if let Some(p) = self.playing.iter_mut().find(|p| p.scene == id) {
             let n = len as i64;
-            p.step = (p.step as i64 + i64::from(delta)).rem_euclid(n) as usize;
+            p.step = match p.shuffle.as_mut().filter(|s| s.fits(len)) {
+                Some(s) => s.jump(&mut self.random, delta),
+                None => (p.step as i64 + i64::from(delta)).rem_euclid(n) as usize,
+            };
             p.elapsed_ms = 0.0;
             p.first_entry = false;
             p.finished = false;
@@ -584,6 +620,8 @@ impl Engine {
                 p.step = len - 1;
                 p.elapsed_ms = 0.0;
             }
+            let reverse = scene.settings.reverse;
+            p.sync_shuffle(&mut self.random, scene.settings.random_steps, reverse, len);
             if p.finished || p.paused {
                 continue;
             }
@@ -595,19 +633,18 @@ impl Engine {
                     break;
                 }
                 guard += 1;
-                let reverse = scene.settings.reverse;
-                let has_next = if reverse {
-                    p.step > 0
-                } else {
-                    p.step + 1 < len
+                let has_next = match &p.shuffle {
+                    Some(s) => s.has_next(),
+                    None if reverse => p.step > 0,
+                    None => p.step + 1 < len,
                 };
                 if has_next {
                     p.elapsed_ms -= dur;
-                    if reverse {
-                        p.step -= 1;
-                    } else {
-                        p.step += 1;
-                    }
+                    p.step = match &mut p.shuffle {
+                        Some(s) => s.advance(),
+                        None if reverse => p.step - 1,
+                        None => p.step + 1,
+                    };
                     p.first_entry = false;
                 } else if scene.loop_mode == LoopMode::Loop
                     || p.cycles + 1 < u32::from(scene.settings.repeat_count.max(1))
@@ -616,7 +653,11 @@ impl Engine {
                         p.cycles += 1;
                     }
                     p.elapsed_ms -= dur;
-                    p.step = if reverse { len - 1 } else { 0 };
+                    p.step = match &mut p.shuffle {
+                        Some(s) => s.next_cycle(&mut self.random),
+                        None if reverse => len - 1,
+                        None => 0,
+                    };
                     p.first_entry = false;
                 } else {
                     p.elapsed_ms = dur;
@@ -657,6 +698,13 @@ impl Engine {
     }
 
     fn jump_from(&mut self, id: SceneId, targets: &[SceneId]) {
+        // random: exactly one scene instead of all of them
+        if (self.show.scene(id)).is_some_and(|s| s.settings.jump_random) {
+            if let Some(next) = self.pick_jump(id, targets) {
+                self.activate(next);
+            }
+            return;
+        }
         for next in targets.iter().filter(|n| **n != id) {
             self.activate(*next);
         }
@@ -758,13 +806,14 @@ impl Engine {
         let previous = if p.first_entry {
             None
         } else {
-            // Predecessor in playback direction
-            let prev = if scene.settings.reverse {
-                (p.step + 1) % len
-            } else {
-                (p.step + len - 1) % len
+            // Predecessor in playback direction (random order: the step
+            // that really ran before)
+            let prev = match &p.shuffle {
+                Some(s) => s.prev(),
+                None if scene.settings.reverse => Some((p.step + 1) % len),
+                None => Some((p.step + len - 1) % len),
             };
-            Some(scene.steps[prev].value_map())
+            prev.and_then(|i| scene.steps.get(i)).map(|s| s.value_map())
         };
 
         for (&ch, &to) in &current {
@@ -1055,6 +1104,7 @@ impl Engine {
             releasing: None,
             cycles: 0,
             fx_ms: local,
+            shuffle: None,
         }
     }
 

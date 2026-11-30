@@ -368,7 +368,7 @@ const TOOLS: &[Tool] = &[
         schema: || obj(props! {
             "id": int("Scene ID"), "name": string("new name"), "color": string("#rrggbb or \"auto\""),
             "bank": int("move to this bank"), "hidden": boolean("hide"),
-            "loop": boolean("repeat endlessly"), "settings": any_obj("Settings (only the given fields change)"),
+            "loop": boolean("repeat endlessly"), "settings": any_obj("Settings (only the given fields change), e.g. {\"reverse\":true} or {\"random_steps\":true} for the step order, {\"jump_to_scenes\":[4,5],\"jump_random\":true} to start one of these scenes at random at the end (needs loop=false; without scenes: any other scene of the bank)"),
             "steps": json!({ "type": "array", "items": step_schema(), "description": "new steps (replace all)" }),
             "verbose": boolean("return the full scene with all channel values (default: short summary; details via get_scene)"),
         }, &["id"]),
@@ -2120,6 +2120,37 @@ mod tests {
 
     fn ok(h: &Host, name: &str, a: Value) -> Value {
         call(h, name, &a).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    #[test]
+    fn random_scene_options_via_settings() {
+        let h = host();
+        let bank = ok(&h, "create_bank", json!({"name":"B"}))["bank"]
+            .as_u64()
+            .unwrap();
+        let scene = |name: &str, settings: Value| {
+            ok(
+                &h,
+                "create_scene",
+                json!({"name":name,"bank":bank,"steps":[{"values":[]}],"settings":settings}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        let a = scene("A", json!({}));
+        let b = scene("B", json!({"random_steps":true}));
+        let got = ok(&h, "get_scene", json!({"id":b}));
+        assert_eq!(got["settings"]["random_steps"], true);
+        assert_eq!(got["settings"]["jump_random"], false);
+        let got = ok(
+            &h,
+            "update_scene",
+            json!({"id":b,"loop":false,"verbose":true,
+                "settings":{"jump_to_scenes":[a],"jump_random":true}}),
+        );
+        assert_eq!(got["settings"]["jump_random"], true);
+        assert_eq!(got["settings"]["jump_to_scenes"], json!([a]));
+        assert_eq!(got["settings"]["random_steps"], true, "merged");
     }
 
     #[test]

@@ -375,25 +375,38 @@ fn properties(ui: &mut egui::Ui, e: &mut Engine, id: SceneId, locked: bool) {
             (true, Icon::PlayBack, t("Play backwards")),
             (false, Icon::Play, t("Play forwards")),
         ] {
+            // the direction rests while the steps play in random order
+            let active = st.reverse == rev && !st.random_steps;
             let r = ui
-                .add(
-                    IconButton::new(icon)
-                        .active(st.reverse == rev)
-                        .tint(color)
-                        .enabled(on),
-                )
+                .add(IconButton::new(icon).active(active).tint(color).enabled(on))
                 .on_hover_text(tip);
             let key = if rev {
                 "scene/reverse"
             } else {
                 "scene/forward"
             };
-            let mapped = crate::mapping::button(ui, &r, key, st.reverse == rev, || {
+            let mapped = crate::mapping::button(ui, &r, key, active, || {
                 (t("Scene").to_string(), tip.to_string())
             });
             if r.clicked() || (mapped && on) {
                 st.reverse = rev;
+                st.random_steps = false;
             }
+        }
+        let tip = t("Play in random order");
+        let r = ui
+            .add(
+                IconButton::new(Icon::Shuffle)
+                    .active(st.random_steps)
+                    .tint(color)
+                    .enabled(on),
+            )
+            .on_hover_text(tip);
+        let mapped = crate::mapping::button(ui, &r, "scene/random_steps", st.random_steps, || {
+            (t("Scene").to_string(), tip.to_string())
+        });
+        if r.clicked() || (mapped && on) {
+            st.random_steps = !st.random_steps;
         }
         ui.add_space(theme::SP_XS);
         let mut v = pos.unwrap_or(0.0);

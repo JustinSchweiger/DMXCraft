@@ -72,20 +72,45 @@ pub(crate) fn advanced(
                 let mapped = crate::mapping::button(ui, &r, &key, loop_mode == mode, || {
                     (t("Scene").to_string(), tip.to_string())
                 });
-                if r.clicked() || mapped {
+                if r.clicked() || (mapped && on) {
                     loop_mode = mode;
                 }
             }
         });
         ui.add_enabled_ui(once, |ui| {
             row(ui, t("Jump to"), |ui| {
-                let text = match st.jump_to_scenes.as_slice() {
+                // scenes deleted since then do not count
+                let chosen: Vec<&String> = st
+                    .jump_to_scenes
+                    .iter()
+                    .filter_map(|s| names.get(&s.0))
+                    .collect();
+                let text = match chosen.as_slice() {
+                    // random without a selection: any other scene of the bank
+                    [] if st.jump_random => t("Bank").to_string(),
                     [] => t("None").to_string(),
-                    [one] => names.get(&one.0).cloned().unwrap_or_default(),
+                    [one] => (*one).clone(),
                     many => tr!("{n} scenes", n = many.len()),
                 };
-                if ui.button(text).clicked() {
+                if ui.button(text).on_hover_text(t("Select scenes")).clicked() {
                     open = Some(PickTarget::Jump);
+                }
+                let tip = t(
+                    "Random: start only one of these scenes – without a selection any other scene of the bank",
+                );
+                let r = ui
+                    .add(
+                        IconButton::new(Icon::Shuffle)
+                            .active(st.jump_random)
+                            .tint(color),
+                    )
+                    .on_hover_text(tip);
+                let mapped =
+                    crate::mapping::button(ui, &r, "scene/jump_random", st.jump_random, || {
+                        (t("Scene").to_string(), t("Jump to a random scene").to_string())
+                    });
+                if r.clicked() || (mapped && on && once) {
+                    st.jump_random = !st.jump_random;
                 }
             });
             row(ui, t("Release at end"), |ui| {
@@ -122,7 +147,9 @@ pub(crate) fn advanced(
 
     if let Some(target) = open {
         let chosen = match target {
-            PickTarget::Jump => st.jump_to_scenes.iter().map(|s| s.0).collect(),
+            PickTarget::Jump => (st.jump_to_scenes.iter().map(|s| s.0))
+                .filter(|s| names.contains_key(s))
+                .collect(),
             PickTarget::Release => banks_of(&st.release_mode),
             PickTarget::Protect => banks_of(&st.protect),
         };
@@ -299,7 +326,7 @@ pub(crate) fn pick_tile(
             color.gamma_multiply(0.5)
         },
     );
-    ui.add_space(4.0);
+    ui.add_space(theme::SP_XS);
     enabled && resp.clicked()
 }
 

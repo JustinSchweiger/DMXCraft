@@ -80,6 +80,8 @@ pub enum Icon {
     EyeOff,
     Repeat,
     RepeatOnce,
+    /// Random order (crossing arrows).
+    Shuffle,
     Sliders,
     Lightning,
     Gear,
@@ -171,6 +173,7 @@ impl Icon {
             Icon::EyeOff => Some(("\u{E224}", false)),
             Icon::Repeat => Some(("\u{E3F6}", false)),
             Icon::RepeatOnce => Some(("\u{E3F8}", false)),
+            Icon::Shuffle => Some(("\u{E422}", false)),
             Icon::Sliders => Some(("\u{E434}", false)),
             Icon::Lightning => Some(("\u{E2DE}", true)),
             Icon::Gear => Some(("\u{E87C}", false)),

@@ -67,6 +67,13 @@ For many values (e.g. when copying whole scenes) there is the short form
 values per step, effects, length of the timeline). The whole scene with all
 channel values comes from `get_scene` or `"verbose": true`.
 
+The `settings` of a scene (`create_scene`, `update_scene`; `get_scene` lists
+all fields) also hold the playback options: `reverse` plays the steps
+backwards, `random_steps` in random order (every step once per cycle).
+`jump_to_scenes` are the scenes started when a scene with `"loop": false`
+ends; with `jump_random` only one of them starts, picked at random – without
+scenes any other scene of the same bank.
+
 **3D visualizer:** `visualizer_screenshot` renders the view directly on the
 graphics card (the window does not need to be open) and returns it as an
 image – so the assistant can check positions, aiming and colors. Camera via

@@ -143,7 +143,14 @@ impl DmxCraftApp {
         };
         let saved_show = show.clone();
         let autosave = crate::autosave::AutoSave::start();
-        let engine = Arc::new(Mutex::new(Engine::new(show)));
+        let mut engine = Engine::new(show);
+        // random jumps and step orders differ from start to start
+        engine.seed_random(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos() as u64),
+        );
+        let engine = Arc::new(Mutex::new(engine));
         crate::sync::start_chaser(engine.clone());
         let output_kind = settings.output_kind();
         let runtime = Runtime::start(

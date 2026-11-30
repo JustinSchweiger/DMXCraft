@@ -235,6 +235,7 @@ fn scene(
         return;
     };
     let (reverse, loop_mode) = (scene.settings.reverse, scene.loop_mode);
+    let random = scene.settings.random_steps;
     let active = e.is_active(id);
     let paused = e.progress(id).is_some_and(|p| p.paused);
     if button(fires, states, "scene/play_pause", active && !paused) {
@@ -251,11 +252,19 @@ fn scene(
         }
     }
     for (rev, key) in [(true, "scene/reverse"), (false, "scene/forward")] {
-        if button(fires, states, key, reverse == rev) {
+        if button(fires, states, key, reverse == rev && !random) {
             for s in &ids {
                 if let Some(s) = e.show_mut().scene_mut(*s) {
                     s.settings.reverse = rev;
+                    s.settings.random_steps = false;
                 }
+            }
+        }
+    }
+    if button(fires, states, "scene/random_steps", random) && !st.locked {
+        for s in &ids {
+            if let Some(s) = e.show_mut().scene_mut(*s) {
+                s.settings.random_steps = !random;
             }
         }
     }
