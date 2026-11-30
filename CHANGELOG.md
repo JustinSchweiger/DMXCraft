@@ -6,6 +6,8 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+## v1.7.0 - 2026-11-30
+
 ### Added
 - Scenes: play the steps in random order, or jump to one random scene at the end (shuffle button next to "Jump to").
 - SUPER SCENES: named markers on the timeline ruler. M drops one at the play position, comma and period jump to the previous and next marker.
