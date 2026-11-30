@@ -1245,3 +1245,36 @@ fn dimmer_effects_dim_rgb_only_fixtures_lit_by_another_scene() {
     e.render(&mut f);
     assert_eq!(f.get(0, 1), Some(0), "the dimmer effect darkens the bar");
 }
+
+#[test]
+fn tempo_scales_scenes_but_not_timelines() {
+    let (mut s, a, _) = setup();
+    let chase = s.add_scene(
+        "Chase",
+        None,
+        vec![Step::new(vec![cv(a, 0, 10)]), Step::new(vec![cv(a, 0, 20)])],
+    );
+    let inner = s.add_scene("A", None, vec![Step::new(vec![cv(a, 0, 200)])]);
+    let sup = s.add_scene("S", None, vec![Step::new(Vec::new())]);
+    let sc = s.scene_mut(sup).unwrap();
+    sc.add_effect(crate::show::EffectKind::SuperScene);
+    sc.timeline_mut()
+        .unwrap()
+        .add_clip(0, crate::timeline::ClipContent::Scene(inner), 0, 10_000);
+    sc.sync_timeline_length();
+    let step_ms = s.scene(chase).unwrap().steps[0].duration_ms();
+    let mut e = Engine::new(s);
+    e.set_tempo(2.0);
+    e.activate(chase);
+    e.activate(sup);
+    // half a step of real time is a full step at double tempo
+    e.tick(Duration::from_millis(step_ms / 2 + 1));
+    assert_eq!(e.progress(chase).unwrap().step, 1);
+    let t = e.timeline_time(sup).unwrap();
+    assert!(
+        (t - (step_ms / 2 + 1) as f64).abs() < 1.0,
+        "timeline at {t}"
+    );
+    e.set_tempo(f32::NAN);
+    assert_eq!(e.tempo(), 1.0);
+}

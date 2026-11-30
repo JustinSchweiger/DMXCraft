@@ -85,6 +85,8 @@ pub struct DmxCraftApp {
     mcp: crate::mcp::McpLink,
     remote: crate::remote::RemoteLink,
     mapper: crate::mapping::Mapper,
+    /// OSC input, tempo and timecode sync.
+    sync: crate::sync::Sync,
     /// 3D visualizer.
     viz: crate::viz::VizView,
     /// Profile Builder (separate window).
@@ -142,6 +144,7 @@ impl DmxCraftApp {
         let saved_show = show.clone();
         let autosave = crate::autosave::AutoSave::start();
         let engine = Arc::new(Mutex::new(Engine::new(show)));
+        crate::sync::start_chaser(engine.clone());
         let output_kind = settings.output_kind();
         let runtime = Runtime::start(
             engine.clone(),
@@ -194,6 +197,7 @@ impl DmxCraftApp {
             mcp: crate::mcp::McpLink::default(),
             remote: crate::remote::RemoteLink::default(),
             mapper: crate::mapping::Mapper::default(),
+            sync: crate::sync::Sync::default(),
             viz: crate::viz::VizView::default(),
             builder: Default::default(),
             usb_ports: Vec::new(),
@@ -824,11 +828,15 @@ impl DmxCraftApp {
                     midi_inputs: &self.mapper.midi.input_names,
                     midi_outputs: &self.mapper.midi.output_names,
                     obs: &self.state.obs,
+                    sync: &self.sync,
                 },
             );
             drop(e);
             if ch.mcp_retry {
                 self.mcp.retry();
+            }
+            if ch.sync_retry {
+                self.sync.retry();
             }
             if ch.remote_retry {
                 self.remote.retry();
@@ -1298,6 +1306,7 @@ impl eframe::App for DmxCraftApp {
             triggers.update(&ctx, cx.engine, cx.state);
             cx.state.triggers = triggers;
             self.mapper.end_frame(&ctx, cx.engine, cx.state);
+            self.sync.update(&ctx, &self.settings, cx.engine, cx.state);
             {
                 let board = {
                     let mut b = cx.engine.show().sound.clone();

@@ -34,12 +34,13 @@ pub enum Tab {
     Midi,
     Audio,
     Obs,
+    Sync,
     Remote,
     Ai,
 }
 
 impl Tab {
-    const ALL: [Tab; 9] = [
+    const ALL: [Tab; 10] = [
         Tab::General,
         Tab::Customize,
         Tab::Startup,
@@ -47,6 +48,7 @@ impl Tab {
         Tab::Midi,
         Tab::Audio,
         Tab::Obs,
+        Tab::Sync,
         Tab::Remote,
         Tab::Ai,
     ];
@@ -60,6 +62,7 @@ impl Tab {
             Tab::Midi => t("MIDI"),
             Tab::Audio => t("Audio"),
             Tab::Obs => t("OBS"),
+            Tab::Sync => t("Sync"),
             Tab::Remote => t("Remote"),
             Tab::Ai => t("MCP"),
         }
@@ -74,6 +77,7 @@ impl Tab {
             Tab::Midi => Icon::Midi,
             Tab::Audio => Icon::SpeakerHigh,
             Tab::Obs => Icon::Camera,
+            Tab::Sync => Icon::Clock,
             Tab::Remote => Icon::Remote,
             Tab::Ai => Icon::Robot,
         }
@@ -92,6 +96,8 @@ pub struct SettingsChanges {
     pub mcp_retry: bool,
     /// Restart the remote.
     pub remote_retry: bool,
+    /// Try failed sync listeners again.
+    pub sync_retry: bool,
     /// Clear the LEDs of this output now.
     pub midi_clear: Option<(String, DeviceModel)>,
 }
@@ -113,6 +119,7 @@ pub struct SettingsCx<'a> {
     pub midi_inputs: &'a [String],
     pub midi_outputs: &'a [String],
     pub obs: &'a crate::obs::Obs,
+    pub sync: &'a crate::sync::Sync,
 }
 
 impl SettingsWindow {
@@ -165,6 +172,7 @@ impl SettingsWindow {
                             }
                             Tab::Audio => audio(ui, cx.settings, &mut ch),
                             Tab::Obs => obs(ui, cx.engine, cx.obs),
+                            Tab::Sync => sync(ui, cx.settings, cx.engine, cx.sync, &mut ch),
                             Tab::Remote => remote(ui, cx.settings, cx.remote, &mut ch),
                             Tab::Ai => ai(ui, cx.settings, cx.mcp, &mut ch),
                         }
@@ -305,6 +313,149 @@ fn ai(ui: &mut Ui, s: &mut Settings, status: &crate::mcp::McpStatus, ch: &mut Se
     hint(
         ui,
         t("Claude Desktop starts DMXCraft with the argument “mcp” as a bridge; DMXCraft itself must be running with the server switched on. Changes made by the AI can be undone with Ctrl+Z; while DMXCraft is locked the AI may only read."),
+    );
+}
+
+/// Status line of a sync listener.
+fn listen_status(ui: &mut Ui, status: &crate::sync::ListenStatus, ch: &mut SettingsChanges) {
+    use crate::sync::ListenStatus;
+    let (text, color) = match status {
+        ListenStatus::Off => (t("off").to_string(), theme::text_dim()),
+        ListenStatus::Listening(p) => (tr!("listening on UDP port {p}", p = p), theme::OK),
+        ListenStatus::Error(e) => (tr!("Error: {e}", e = e), theme::DANGER),
+    };
+    ui.label(egui::RichText::new(text).color(color));
+    if matches!(status, ListenStatus::Error(_)) && ui.button(t("Try again")).clicked() {
+        ch.sync_retry = true;
+    }
+}
+
+/// External control and sync: OSC input, tempo (Ableton Link), timecode.
+fn sync(
+    ui: &mut Ui,
+    s: &mut Settings,
+    e: &Engine,
+    sync: &crate::sync::Sync,
+    ch: &mut SettingsChanges,
+) {
+    let info = crate::sync::info();
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(200));
+
+    section(ui, t("OSC input"));
+    ch.save |= ui
+        .add(Toggle::new(&mut s.osc_enabled, t("Receive OSC commands")))
+        .changed();
+    ui.add_space(theme::SP_S);
+    form(ui, "settings_osc", |f| {
+        f.row(t("Port"), |ui| {
+            let mut port = s.osc_port;
+            let r = ui.add(egui::DragValue::new(&mut port).range(1024..=65535).speed(1));
+            if port != s.osc_port {
+                s.osc_port = port;
+            }
+            if r.lost_focus() || r.drag_stopped() {
+                ch.save = true;
+            }
+        });
+        f.row(t("Status"), |ui| listen_status(ui, &sync.osc_status, ch));
+    });
+    hint(
+        ui,
+        t("Scenes by name or number: /dmxcraft/scene/go “Name”, /dmxcraft/scene/stop, /dmxcraft/scene/toggle; also /dmxcraft/blackout, /dmxcraft/master 0–1, /dmxcraft/stopall, /dmxcraft/bank, /dmxcraft/tempo BPM. Full list in docs/SYNC.md."),
+    );
+
+    section(ui, t("Tempo"));
+    ch.save |= ui
+        .add(Toggle::new(
+            &mut s.tempo_sync,
+            t("Follow external tempo (Ableton Link, OSC)"),
+        ))
+        .changed();
+    ui.add_space(theme::SP_S);
+    form(ui, "settings_tempo", |f| {
+        f.row(t("Reference tempo"), |ui| {
+            let r = ui.add(
+                egui::DragValue::new(&mut s.tempo_reference_bpm)
+                    .range(40.0..=240.0)
+                    .speed(0.5)
+                    .suffix(" BPM"),
+            );
+            if r.lost_focus() || r.drag_stopped() {
+                ch.save = true;
+            }
+        });
+        f.row(t("Ableton Link"), |ui| {
+            listen_status(ui, &sync.link_status, ch)
+        });
+        f.row(t("Tempo"), |ui| {
+            let text = match info.bpm {
+                Some((bpm, src)) if s.tempo_sync => {
+                    let src = match src {
+                        crate::sync::TempoSource::Link => {
+                            tr!("Link, {n} peers", n = info.link_peers)
+                        }
+                        crate::sync::TempoSource::Osc => "OSC".to_string(),
+                    };
+                    format!("{bpm:.1} BPM ({src}) × {:.2}", e.tempo())
+                }
+                _ => t("none").to_string(),
+            };
+            ui.label(text);
+        });
+    });
+    hint(
+        ui,
+        t("Scenes and effects run as programmed at the reference tempo and faster or slower with the external tempo. SUPER SCENE timelines are not stretched."),
+    );
+
+    section(ui, t("Timecode"));
+    ch.save |= ui
+        .add(Toggle::new(
+            &mut s.timecode_mtc,
+            t("MIDI Timecode (all MIDI inputs)"),
+        ))
+        .changed();
+    ch.save |= ui
+        .add(Toggle::new(&mut s.timecode_artnet, t("Art-Net timecode")))
+        .changed();
+    ui.add_space(theme::SP_S);
+    form(ui, "settings_timecode", |f| {
+        if s.timecode_artnet {
+            f.row(t("Art-Net"), |ui| {
+                listen_status(ui, &sync.artnet_status, ch)
+            });
+        }
+        f.row(t("Position"), |ui| match &info.timecode {
+            Some((tc, src, state)) => {
+                let (text, color) = match state {
+                    Some(st) if st.running => (t("running"), theme::OK),
+                    Some(_) => (t("holding"), theme::WARN),
+                    None => (t("no signal"), theme::text_dim()),
+                };
+                ui.label(
+                    egui::RichText::new(format!("{tc}  {}  {src}", tc.rate.label())).monospace(),
+                );
+                ui.label(egui::RichText::new(text).color(color));
+            }
+            None => {
+                ui.label(egui::RichText::new(t("no signal")).color(theme::text_dim()));
+            }
+        });
+        if !info.driven.is_empty() {
+            let names: Vec<String> = info
+                .driven
+                .iter()
+                .filter_map(|id| e.show().scene(*id).map(|sc| sc.name.clone()))
+                .collect();
+            f.row(t("Following"), |ui| {
+                ui.label(names.join(", "));
+            });
+        }
+    });
+    hint(
+        ui,
+        t("A SUPER SCENE with a timecode start (scene properties) starts when the timecode reaches it, follows jumps, holds when the timecode stops and ends when it leaves its range."),
     );
 }
 

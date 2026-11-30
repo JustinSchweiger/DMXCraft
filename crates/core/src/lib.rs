@@ -21,6 +21,7 @@ pub mod plan;
 pub mod scene_group;
 pub mod show;
 pub mod sound;
+pub mod timecode;
 pub mod timeline;
 pub mod touch;
 pub mod tracking;

@@ -27,6 +27,7 @@ mod settings;
 mod settings_window;
 mod sound;
 mod state;
+mod sync;
 mod titlebar;
 mod ui;
 mod updater;

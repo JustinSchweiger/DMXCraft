@@ -40,6 +40,7 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 | 🧊 **3D visualizer** | Build your venue with trusses and objects, see beams, fog and gobos live |
 | 🧩 **Fixture library** | 2,400+ fixtures from the Open Fixture Library and QLC+, plus your own in the Profile Builder |
 | 🎹 **Control** | Keyboard, MIDI and a freely designed touch surface |
+| ⏱️ **Sync** | OSC input (e.g. from DJ software), tempo from Ableton Link, SUPER SCENES that chase MIDI or Art-Net timecode |
 | 📺 **OBS** | Play videos from SUPER SCENES in an OBS browser source in sync with sound and light, and switch OBS scenes |
 | 🤖 **AI assistant** | Built-in MCP server: let an AI assistant patch fixtures and program scenes |
 | 🔌 **Output** | Up to 8 universes over USB-DMX (Open DMX / FTDI, Enttec DMX USB Pro and compatibles, Velleman VM116, uDMX), Art-Net or sACN, or simulation |
@@ -151,6 +152,7 @@ sudo udevadm control --reload-rules
 | [VISUALIZER.md](docs/VISUALIZER.md) | 3D visualizer and venue builder |
 | [SOUND.md](docs/SOUND.md) | Sound player and pads |
 | [OBS.md](docs/OBS.md) | OBS integration |
+| [SYNC.md](docs/SYNC.md) | OSC input, Ableton Link tempo and timecode |
 | [MCP.md](docs/MCP.md) | Connecting an AI assistant over MCP |
 
 ## Build from source

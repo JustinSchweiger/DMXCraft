@@ -711,6 +711,16 @@ pub(crate) fn is_on(e: &Engine, st: &AppState, states: &HashMap<u64, bool>, m: &
     }
 }
 
+/// Show the next (`delta = 1`) or previous bank (“all” included).
+pub(crate) fn step_bank(show: &Show, st: &mut AppState, delta: i32) {
+    let zones: Vec<Option<ZoneId>> = std::iter::once(None)
+        .chain(show.zones.iter().filter(|z| !z.hidden).map(|z| Some(z.id)))
+        .collect();
+    let i = zones.iter().position(|z| *z == st.shown_bank).unwrap_or(0) as i32;
+    let n = zones.len() as i32;
+    st.request_bank = Some(zones[(i + delta).rem_euclid(n) as usize]);
+}
+
 /// Trigger an input: `pressed` (key/note on) and value 0–127.
 fn fire(
     e: &mut Engine,
@@ -752,18 +762,7 @@ fn fire(
         }
         Control::BankStep { delta } => {
             if pressed {
-                let zones: Vec<Option<ZoneId>> = std::iter::once(None)
-                    .chain(
-                        e.show()
-                            .zones
-                            .iter()
-                            .filter(|z| !z.hidden)
-                            .map(|z| Some(z.id)),
-                    )
-                    .collect();
-                let i = zones.iter().position(|z| *z == st.shown_bank).unwrap_or(0) as i32;
-                let n = zones.len() as i32;
-                st.request_bank = Some(zones[(i + delta).rem_euclid(n) as usize]);
+                step_bank(e.show(), st, *delta);
             }
         }
         Control::ZonePause { zone } => {

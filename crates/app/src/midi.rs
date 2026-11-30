@@ -110,10 +110,14 @@ impl MidiHub {
                 let tx = self.tx.clone();
                 let dev = name.clone();
                 let waker = self.waker.clone();
+                let mut mtc = dmxcraft_core::timecode::MtcDecoder::default();
                 if let Ok(conn) = input.connect(
                     &port,
                     "dmxcraft-in",
                     move |_, bytes, _| {
+                        if crate::sync::midi_timecode(&mut mtc, bytes) {
+                            return;
+                        }
                         if let Some(e) = parse(&dev, bytes) {
                             let _ = tx.send(e);
                             if let Some(ctx) = waker.get() {

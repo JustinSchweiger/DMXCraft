@@ -85,6 +85,17 @@ pub struct Settings {
     pub viz_quality: u8,
     /// Configured MIDI controllers (type, LED output).
     pub midi_devices: Vec<crate::midi_device::MidiDevice>,
+    /// OSC input (UDP, `/dmxcraft/...` commands).
+    pub osc_enabled: bool,
+    pub osc_port: u16,
+    /// Scenes and effects follow an external tempo (Ableton Link, OSC).
+    pub tempo_sync: bool,
+    /// Tempo at which scenes run as programmed.
+    pub tempo_reference_bpm: f32,
+    /// SUPER SCENES with a timecode start chase MIDI Timecode …
+    pub timecode_mtc: bool,
+    /// … and Art-Net timecode.
+    pub timecode_artnet: bool,
 }
 
 impl Default for Settings {
@@ -123,6 +134,12 @@ impl Default for Settings {
             audio_fade_stop: false,
             viz_quality: 1,
             midi_devices: Vec::new(),
+            osc_enabled: false,
+            osc_port: crate::sync::DEFAULT_OSC_PORT,
+            tempo_sync: false,
+            tempo_reference_bpm: 120.0,
+            timecode_mtc: false,
+            timecode_artnet: false,
         }
     }
 }

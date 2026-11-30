@@ -533,6 +533,11 @@ pub struct SceneSettings {
     pub phase_out_ms: u32,
     /// SUPER SCENE: duration of “Fade out sound” in ms (0 = program setting).
     pub audio_fade_ms: u32,
+    /// SUPER SCENE: follows external timecode from this position (ms from
+    /// 00:00:00:00) – starts when the timecode enters its range, stops when
+    /// it leaves it (`crate::timecode`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timecode_start: Option<u32>,
 }
 
 impl Default for SceneSettings {
@@ -556,6 +561,7 @@ impl Default for SceneSettings {
             phase_in_ms: 0,
             phase_out_ms: 0,
             audio_fade_ms: 0,
+            timecode_start: None,
         }
     }
 }

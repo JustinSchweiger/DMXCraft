@@ -478,6 +478,23 @@ fn properties(ui: &mut egui::Ui, e: &mut Engine, id: SceneId, locked: bool) {
                 }
             });
         });
+        // Timecode: start position on the external clock (Settings › Sync)
+        ui.horizontal(|ui| {
+            ui.set_min_height(32.0);
+            ui.label(egui::RichText::new(t("Timecode")).color(theme::text_dim()))
+                .on_hover_text(t(
+                    "Follow external timecode (MIDI Timecode or Art-Net, switched on under Settings › Sync): the scene starts when the timecode reaches this position, follows it and stops at its end.",
+                ));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut follow = st.timecode_start.is_some();
+                if ui.add(Toggle::new(&mut follow, "").enabled(on)).changed() {
+                    st.timecode_start = follow.then_some(st.timecode_start.unwrap_or(0));
+                }
+                if let Some(start) = &mut st.timecode_start {
+                    time_field(ui, "timecode_start", start, on, true, color);
+                }
+            });
+        });
     }
 
     // Apply changes (only if something changed → no “*”)

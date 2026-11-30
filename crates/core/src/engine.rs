@@ -81,6 +81,9 @@ pub struct Engine {
     speed: f32,
     /// Preview position in timelines (SUPER SCENE, ms).
     timeline_cursor: f64,
+    /// Tempo factor from an external tempo (Ableton Link, OSC): scales
+    /// scenes and effects, not SUPER SCENE timelines (1.0 = as programmed).
+    tempo: f32,
     /// MOVE FX being edited: its beams stay on this point (scene, effect,
     /// pan/tilt 0..1).
     move_hold: Option<(SceneId, u32, [f32; 2])>,
@@ -147,6 +150,7 @@ impl Engine {
             blackout: false,
             speed: 1.0,
             timeline_cursor: 0.0,
+            tempo: 1.0,
             move_hold: None,
             tracking: HashMap::default(),
         }
@@ -385,6 +389,13 @@ impl Engine {
     }
 
     /// Pauses or resumes a running scene.
+    /// Pause (`true`) or resume a running scene.
+    pub fn set_paused(&mut self, id: SceneId, paused: bool) {
+        for p in self.playing.iter_mut().filter(|p| p.scene == id) {
+            p.paused = paused;
+        }
+    }
+
     pub fn toggle_pause(&mut self, id: SceneId) {
         if let Some(p) = self.playing.iter_mut().find(|p| p.scene == id) {
             p.paused = !p.paused;
@@ -516,6 +527,21 @@ impl Engine {
         self.speed = v.clamp(0.05, 20.0);
     }
 
+    /// Tempo factor of an external tempo (1.0 = as programmed).
+    pub fn tempo(&self) -> f32 {
+        self.tempo
+    }
+
+    /// Scenes and effects run `v` times as fast; SUPER SCENE timelines are
+    /// not affected (they follow time, or timecode).
+    pub fn set_tempo(&mut self, v: f32) {
+        self.tempo = if v.is_finite() {
+            v.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
+    }
+
     // ---------- Time ----------
 
     /// Advance time.
@@ -533,9 +559,15 @@ impl Engine {
             None => true,
         });
         let mut ended = Vec::new();
+        let tempo = f64::from(self.tempo);
         for p in &mut self.playing {
             let Some(scene) = self.show.scene(p.scene) else {
                 continue;
+            };
+            let dt_ms = if scene.timeline().is_some() {
+                dt_ms
+            } else {
+                dt_ms * tempo
             };
             p.age_ms += real_ms;
             // a finished scene holds its effects at their end
