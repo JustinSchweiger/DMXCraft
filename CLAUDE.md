@@ -13,7 +13,9 @@ Windows and macOS, output via USB DMX cables (Open DMX / FTDI).
 ## Structure
 
 ```
-crates/core    data model (show, patch, scenes, zones, groups) + engine – no I/O, with tests
+crates/core    data model (show, patch, scenes, zones, groups) + engine – no I/O, with tests;
+               replace.rs = replace a fixture and translate its programming, import.rs =
+               import scenes from another show, engine/random.rs = random jump / step order
 crates/output  DmxOutput trait, output thread, backends: devices.rs = one interface per
                universe (own thread, driver from the key); open_dmx.rs, enttec_pro.rs,
                vm116.rs, udmx.rs = USB; network.rs = Art-Net / sACN
@@ -32,6 +34,9 @@ crates/app     user interface
   src/sync/      OSC input (osc.rs), Ableton Link tempo (link.rs), timecode listeners and
                  chase thread (mod.rs); decoding and chase logic in core/src/timecode.rs – docs/SYNC.md
   src/patch_export.rs  patch list as PDF (File menu): data preparation; patch_export/layout.rs = the two sheets, pdf.rs = PDF canvas
+  src/scene_import.rs  "Import scenes" dialog (File menu); views/setup/replace_dialog.rs = "Replace fixture"
+  src/views/control/timeline/  SUPER SCENE timeline parts: markers.rs (ruler markers), add_menu.rs ("Add block")
+  src/updater.rs  update check and install; src/changelog.rs reads CHANGELOG.md (update dialog, Help → What's new)
   src/app.rs     frame: header, mode, layout, runtime
   src/ui/system_fonts.rs  system font fallback (color emoji first)
 docs/UI-GUIDELINES.md  binding UI rules – read before UI work
@@ -50,10 +55,17 @@ docs/UI-GUIDELINES.md  binding UI rules – read before UI work
 * Do not copy graphics, icons or fixture libraries from Daslight.
 * Keep the show format backwards compatible (`#[serde(default)]` for new
   fields).
+* **Changelog:** every change a user can notice gets a line under
+  `## Unreleased` in `CHANGELOG.md` (`### Added` / `### Changed` / `### Fixed`,
+  plain sentences, no Markdown inside the items). The release script dates
+  that section; the release page and the update dialog in the app
+  (`crates/app/src/changelog.rs`) show it.
 * Before every commit: `cargo fmt --all`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace`; push every state to `main`.
-* Releases: `scripts/release.ps1 X.Y.Z` (bumps `Cargo.toml`, tests, tags, pushes),
-  or bump the version in `Cargo.toml` and push a `vX.Y.Z` tag
+* Releases: `scripts/release.ps1 X.Y.Z` (bumps `Cargo.toml`, turns "Unreleased"
+  in `CHANGELOG.md` into the version, tests, tags, pushes), or do the same by
+  hand: bump the version in `Cargo.toml`, rename the changelog section to
+  `## vX.Y.Z - YYYY-MM-DD` and push a `vX.Y.Z` tag
   (release.yml; macos-app.yml adds the macOS DMG and the install notes
   from .github/release-install.md to the release page).

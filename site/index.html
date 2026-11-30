@@ -70,7 +70,7 @@
           <a href="https://github.com/JustinSchweiger/DMXCraft/releases/latest">All downloads and release notes</a></p>
 
         <ul class="pills" aria-label="Highlights">
-          <li>Up to 8 universes</li>
+          <li>As many universes as you patch</li>
           <li>2,400+ fixtures</li>
           <li>English and German UI</li>
           <li>Auto-update</li>
@@ -101,6 +101,9 @@
               <li><strong>Move in black:</strong> moving heads pre-position before a block</li>
               <li><strong>Scene groups</strong> as reusable blocks; blocks blend over the tracks below or cover them</li>
               <li><strong>Dimmer and volume curves</strong> per block, with points</li>
+              <li><strong>Markers</strong> on the ruler to find and jump to places in a song</li>
+              <li><strong>Random:</strong> play steps in random order, or jump to a random scene at the end</li>
+              <li><strong>Import scenes:</strong> pick scenes or whole banks from another show</li>
               <li><strong>Live tracking:</strong> moving heads follow points in the room, dragged on a plan or moved with MIDI faders</li>
             </ul>
           </div>
@@ -202,7 +205,7 @@
             <ul>
               <li><strong>Browser source:</strong> a small local page follows DMXCraft's clock, so picture, sound and light stay together</li>
               <li><strong>Or a media source</strong> played by OBS, with drift corrected by seeking</li>
-              <li><strong>OBS actions</strong> on the timeline: switch scenes, show or hide sources</li>
+              <li><strong>OBS actions</strong> on the timeline: switch scenes, show or hide sources, picked from the scenes and sources your OBS has</li>
               <li><strong>Sound of videos</strong> plays in DMXCraft, with beat analysis and audio triggers</li>
             </ul>
             <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/OBS.md">OBS guide</a>
@@ -235,14 +238,11 @@
             <a class="doc" href="https://github.com/JustinSchweiger/DMXCraft/blob/main/docs/TOUCH.md">Touch guide</a>
           </div>
           <figure>
-            <!-- PLACEHOLDER: replace with a screenshot of the Touch tab with a designed page
-                 (assets/touch.webp, 1440 x 900), then drop the .placeholder block. -->
-            <div class="placeholder" role="img" aria-label="Screenshot of the touch surface coming soon">
-              <div>
-                <strong>Screenshot coming soon</strong><br>
-                Touch surface with buttons, faders and a color wheel
-              </div>
+            <div class="shot">
+              <img src="assets/touch-remote.webp" width="2000" height="923" loading="lazy"
+                alt="The touch remote on a phone: a room plan with two live tracking targets, each with a light button and faders for height and zoom at the sides.">
             </div>
+            <figcaption>The touch remote on a phone: two live tracking targets with height and zoom.</figcaption>
           </figure>
         </div>
       </section>
@@ -285,11 +285,13 @@
             <span class="kicker violet">Fixture library</span>
             <h2>2,400+ fixtures, and your own</h2>
             <p>The library bundles the Open Fixture Library and the QLC+ fixture definitions. Patch fixtures
-              onto up to 8 universes and place them on the stage plan.</p>
+              onto as many universes as you need and place them on the stage plan.</p>
             <ul>
               <li><strong>Open Fixture Library and QLC+</strong> built in, including channel ranges for color wheels, gobos and strobe</li>
               <li><strong>Profile Builder:</strong> create a profile from scratch or adapt an existing one</li>
               <li><strong>Groups and zones</strong> for selecting fixtures fast</li>
+              <li><strong>Replace a fixture</strong> with another model or mode and keep its programming</li>
+              <li><strong>Patch list as PDF:</strong> a designed sheet or a plain table to print</li>
             </ul>
           </div>
           <div class="stack">
@@ -327,7 +329,7 @@
                 <img src="assets/settings-outputs.webp" width="766" height="552" loading="lazy"
                   alt="The Outputs page in the DMXCraft settings: eight universes, each with a device dropdown offering Art-Net and sACN, and the Art-Net destination address.">
               </div>
-              <figcaption>One interface per universe, up to 8 universes.</figcaption>
+              <figcaption>One interface per universe.</figcaption>
             </figure>
           </div>
 

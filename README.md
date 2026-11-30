@@ -18,6 +18,7 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 [Features](#features) ·
 [Install](#install) ·
 [Docs](#documentation) ·
+[Changelog](CHANGELOG.md) ·
 [Build](#build-from-source)
 
 <img src="docs/images/control.png" alt="DMXCraft control view with scene banks, stage plan and programmer" width="900">
@@ -32,18 +33,19 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 
 |  |  |
 |---|---|
-| 🎛️ **Scenes & banks** | Static scenes, step sequences, fades, zones and a programmer with live/edit mode |
+| 🎛️ **Scenes & banks** | Static scenes, step sequences, fades, zones and a programmer with live/edit mode; steps in random order, a jump to a random scene at the end, and import of chosen scenes or whole banks from another show |
 | 🌈 **Effects** | Color, movement and curve effects across any fixture group, with presets and palettes |
-| 🎬 **SUPER SCENES** | Timeline with light and media tracks, beat grid from audio analysis, audio triggers, pre-positioning of moving heads before a block (move in black), scene groups as reusable blocks, blocks that blend over the tracks below (a fading flash returns to the color below) or cover them, dimmer/volume curves per block with points |
+| 🎬 **SUPER SCENES** | Timeline with light and media tracks, beat grid from audio analysis, audio triggers, pre-positioning of moving heads before a block (move in black), scene groups as reusable blocks, blocks that blend over the tracks below (a fading flash returns to the color below) or cover them, dimmer/volume curves per block with points, named markers on the ruler to find and jump to places in a song |
 | 🎯 **Live tracking** | Moving heads follow points in the room – any number of targets, each with its own heads, dragged on a room plan or moved with MIDI faders; own light per target (dimmer once the heads have arrived, color on chosen rings/cells) and own zoom; release fades back to the scenes |
 | 🔊 **Sound player** | Two decks with playlists, crossfade and a configurable grid of jingle pads |
 | 🧊 **3D visualizer** | Build your venue with trusses and objects, see beams, fog and gobos live |
 | 🧩 **Fixture library** | 2,400+ fixtures from the Open Fixture Library and QLC+, plus your own in the Profile Builder |
-| 🎹 **Control** | Keyboard, MIDI and a freely designed touch surface |
+| 🔁 **Patch** | Replace a fixture with another model or mode and keep its programming (values are carried over by function); export the patch list as a PDF, as a designed sheet or a plain table |
+| 🎹 **Control** | Keyboard, MIDI and a freely designed touch surface, also as a touch remote on a phone or tablet |
 | ⏱️ **Sync** | OSC input (e.g. from DJ software), tempo from Ableton Link, SUPER SCENES that chase MIDI or Art-Net timecode |
-| 📺 **OBS** | Play videos from SUPER SCENES in an OBS browser source in sync with sound and light, and switch OBS scenes |
+| 📺 **OBS** | Play videos from SUPER SCENES in an OBS browser source in sync with sound and light, and switch OBS scenes or show and hide sources with blocks picked from the scenes and sources your OBS has |
 | 🤖 **AI assistant** | Built-in MCP server: let an AI assistant patch fixtures and program scenes |
-| 🔌 **Output** | Up to 8 universes over USB-DMX (Open DMX / FTDI, Enttec DMX USB Pro and compatibles, Velleman VM116, uDMX), Art-Net or sACN, or simulation |
+| 🔌 **Output** | As many universes as your patch needs, over USB-DMX (Open DMX / FTDI, Enttec DMX USB Pro and compatibles, Velleman VM116, uDMX), Art-Net or sACN, or simulation |
 | 💾 **Safe** | Auto-save in the background, recovery of unsaved changes after a crash, crash log (`crash.log` in the settings folder) |
 | 🌍 **Everywhere** | English and German UI, installers and auto-update for all three systems |
 
@@ -106,7 +108,9 @@ The same command works on macOS if you prefer a terminal install without an app 
 ### DMX interfaces
 
 Plug in the interface and assign it to a universe under *Edit → Settings … → Outputs*. Without
-an assignment DMXCraft runs in simulation mode. Supported:
+an assignment DMXCraft runs in simulation mode. A show has as many universes as its patch uses:
+in *Setup*, step past the last universe to open a new one and patch a fixture there; the *Outputs*
+page then lists it. Supported:
 
 | Interface | How it is driven |
 |---|---|
