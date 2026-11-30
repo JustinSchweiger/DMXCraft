@@ -79,6 +79,8 @@ pub enum MenuAction {
     NewShow,
     OpenShow,
     OpenRecent(String),
+    /// Pick scenes of another show file and copy them into this one.
+    ImportScenes,
     SaveShow,
     SaveShowAs,
     Undo,
@@ -562,6 +564,13 @@ fn main_menu(ui: &mut egui::Ui, info: &TitleInfo<'_>, actions: &mut Vec<MenuActi
                         );
                     }
                 },
+            );
+            act(
+                ui,
+                MenuItem::new(t("Import scenes …"))
+                    .icon(Icon::Import)
+                    .enabled(free),
+                MenuAction::ImportScenes,
             );
             menu::separator(ui);
             act(

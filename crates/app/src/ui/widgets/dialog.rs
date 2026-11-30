@@ -118,6 +118,12 @@ impl<'a> Dialog<'a> {
         self.push(label, Kind::Primary, true)
     }
 
+    /// Main action that is only available under a condition (e.g. once
+    /// something is selected); otherwise shown disabled.
+    pub fn primary_if(self, label: &str, enabled: bool) -> Self {
+        self.push(label, Kind::Primary, enabled)
+    }
+
     fn push(mut self, label: &str, kind: Kind, enabled: bool) -> Self {
         self.buttons.push(Button {
             label: label.to_owned(),

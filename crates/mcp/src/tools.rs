@@ -656,6 +656,18 @@ const TOOLS: &[Tool] = &[
         read_only: false,
     },
     Tool {
+        name: "import_scenes",
+        title: "Import scenes from another show",
+        description: "Copies scenes from another show file into the open show (like File › Import scenes). Without `scenes`/`banks` nothing is imported: the answer lists the banks and scenes of the file and how its fixtures match the patch. Fixtures are matched by address and type, then by name; values of fixtures without a match are dropped and counted. Scenes the chosen ones use (jump targets, blocks and SCENE GROUPS of SUPER SCENES, trigger targets) come along once. The patch is never changed.",
+        schema: || obj(props! {
+            "path": string("Show file (.dmxcraft or older .json)"),
+            "scenes": json!({ "type": "array", "items": { "type": ["integer", "string"] }, "description": "Scenes of the file: IDs (from the listing) or names" }),
+            "banks": json!({ "type": "array", "items": { "type": ["integer", "string"] }, "description": "Banks of the file whose scenes are all imported: IDs or names" }),
+            "target_bank": int("Bank of the open show for the imported scenes (default: new banks named after the banks of the file)"),
+        }, &["path"]),
+        read_only: false,
+    },
+    Tool {
         name: "save_show",
         title: "Save show",
         description: "Saves the show (without `path` under the current path).",
@@ -1074,6 +1086,7 @@ pub fn call(host: &Host, name: &str, a: &Value) -> R {
             Ok(json!({ "cleared": true }))
         }
         "get_dmx_output" => dmx_output(e, a),
+        "import_scenes" => import_scenes(e, a),
         "select_scene" => {
             let id = SceneId(req_u32(a, "id")?);
             e.show().scene(id).ok_or("Scene not found")?;
@@ -1543,6 +1556,98 @@ fn timeline_json(show: &Show, tl: &Timeline) -> Value {
             }).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
+}
+
+/// Scenes of another show file: listing (nothing chosen) or import.
+fn import_scenes(e: &mut Engine, a: &Value) -> R {
+    use dmxcraft_core::import::{self, ImportTarget};
+    let path = req_str(a, "path")?;
+    let other = Show::load(&path).map_err(|err| format!("{path}: {err}"))?;
+    let matching = import::match_fixtures(e.show(), &other);
+    let fixtures = json!({
+        "matched": matching.matched(),
+        "total": matching.total(),
+        "unmatched": matching.unmatched().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+    });
+    let list = |k: &str| {
+        a.get(k)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let mut selection: Vec<SceneId> = Vec::new();
+    for v in list("scenes") {
+        let hits: Vec<SceneId> = other
+            .scenes
+            .iter()
+            .filter(|s| v.as_u64() == Some(u64::from(s.id.0)) || v.as_str() == Some(&s.name))
+            .map(|s| s.id)
+            .collect();
+        if hits.is_empty() {
+            return Err(format!("Scene {v} not found in the file"));
+        }
+        selection.extend(hits);
+    }
+    for v in list("banks") {
+        let zone = other
+            .zones
+            .iter()
+            .find(|z| v.as_u64() == Some(u64::from(z.id.0)) || v.as_str() == Some(&z.name))
+            .ok_or(format!("Bank {v} not found in the file"))?;
+        selection.extend(
+            other
+                .scenes
+                .iter()
+                .filter(|s| s.zone == Some(zone.id))
+                .map(|s| s.id),
+        );
+    }
+    if selection.is_empty() {
+        let scenes_of = |zone: Option<ZoneId>| -> Vec<Value> {
+            other
+                .scenes
+                .iter()
+                .filter(|s| s.zone == zone)
+                .map(|s| json!({ "id": s.id.0, "name": s.name, "kind": scene_kind(s) }))
+                .collect()
+        };
+        let mut banks: Vec<Value> = other
+            .zones
+            .iter()
+            .map(|z| json!({ "id": z.id.0, "name": z.name, "scenes": scenes_of(Some(z.id)) }))
+            .collect();
+        let loose = scenes_of(None);
+        if !loose.is_empty() {
+            banks.push(json!({ "id": null, "name": null, "scenes": loose }));
+        }
+        return Ok(json!({
+            "imported": [],
+            "note": "Nothing chosen – pass `scenes` and/or `banks` to import",
+            "fixtures": fixtures,
+            "banks": banks,
+        }));
+    }
+    let target = match opt_u64(a, "target_bank") {
+        Some(z) => {
+            let zone = ZoneId(u32::try_from(z).map_err(|_| "Bank not found")?);
+            e.show().zone(zone).ok_or("Bank not found")?;
+            ImportTarget::Bank(zone)
+        }
+        None => ImportTarget::NewBank,
+    };
+    let report = import::import_scenes(e.show_mut(), &other, &selection, &matching, target);
+    let ids = |v: &[SceneId]| v.iter().map(|s| s.0).collect::<Vec<_>>();
+    Ok(json!({
+        "imported": ids(&report.scenes),
+        "came_along": ids(&report.dependencies),
+        "new_banks": report.new_banks.iter().map(|z| z.0).collect::<Vec<_>>(),
+        "values_imported": report.values_imported,
+        "values_dropped": report.values_dropped,
+        "effect_fixtures_dropped": report.effect_fixtures_dropped,
+        "references_dropped": report.references_dropped,
+        "missing_media": report.missing_media(|p| std::path::Path::new(p).is_file()),
+        "fixtures": fixtures,
+    }))
 }
 
 fn dmx_output(e: &Engine, a: &Value) -> R {
@@ -2300,6 +2405,95 @@ mod tests {
                 .len(),
             3
         );
+    }
+
+    #[test]
+    fn import_scenes_from_a_file() {
+        // the other show: one PAR with a red and a blue scene, saved to a file
+        let other = host();
+        ok(
+            &other,
+            "add_fixtures",
+            json!({"type_key":"generic/rgb-3ch","name":"PAR"}),
+        );
+        let bank = ok(&other, "create_bank", json!({"name":"Colors"}))["bank"]
+            .as_u64()
+            .unwrap();
+        for (name, color) in [("Red", "#ff0000"), ("Blue", "#0000ff")] {
+            ok(
+                &other,
+                "create_scene",
+                json!({"name":name,"bank":bank,"steps":[{"fixtures":[1],"set":{"color":color}}]}),
+            );
+        }
+        let path = std::env::temp_dir().join("dmxcraft_mcp_import.dmxcraft");
+        let path = path.to_string_lossy().into_owned();
+        ok(&other, "save_show", json!({"path": path}));
+
+        // the open show: another fixture at that address, the PAR patched elsewhere
+        let h = host();
+        ok(
+            &h,
+            "add_fixtures",
+            json!({"type_key":"generic/dimmer-1ch","name":"Spare"}),
+        );
+        ok(
+            &h,
+            "add_fixtures",
+            json!({"type_key":"generic/rgb-3ch","name":"PAR","address":10}),
+        );
+        let par = {
+            let e = h.engine.lock().unwrap();
+            let f = e.show().fixtures.iter().find(|f| f.address == 10).unwrap();
+            (f.id, f.name.clone())
+        };
+        // without a choice: listing only
+        let listing = ok(&h, "import_scenes", json!({"path": path}));
+        assert_eq!(listing["imported"], json!([]));
+        assert_eq!(listing["fixtures"]["total"], 1);
+        assert_eq!(listing["banks"][0]["scenes"].as_array().unwrap().len(), 2);
+        assert!(h.engine.lock().unwrap().show().scenes.is_empty());
+
+        // make the names equal so the fixture matches by name
+        let other_name = {
+            let e = other.engine.lock().unwrap();
+            e.show().fixtures[0].name.clone()
+        };
+        ok(
+            &h,
+            "update_fixture",
+            json!({"id": par.0 .0, "name": other_name}),
+        );
+        let r = ok(
+            &h,
+            "import_scenes",
+            json!({"path": path, "scenes": ["Blue"]}),
+        );
+        assert_eq!(r["fixtures"]["matched"], 1);
+        assert_eq!(r["values_dropped"], 0);
+        assert!(r["values_imported"].as_u64().unwrap() > 0);
+        let id = SceneId(r["imported"][0].as_u64().unwrap() as u32);
+        {
+            let e = h.engine.lock().unwrap();
+            let scene = e.show().scene(id).unwrap();
+            assert_eq!(scene.name, "Blue");
+            assert!(scene.steps[0].values.iter().all(|v| v.fixture == par.0));
+            assert_eq!(e.show().zone(scene.zone.unwrap()).unwrap().name, "Colors");
+        }
+        let all = ok(
+            &h,
+            "import_scenes",
+            json!({"path": path, "banks": ["Colors"], "target_bank": r["new_banks"][0]}),
+        );
+        assert_eq!(all["imported"].as_array().unwrap().len(), 2);
+        assert_eq!(all["new_banks"], json!([]));
+        assert!(call(
+            &h,
+            "import_scenes",
+            &json!({"path": path, "scenes": ["Nope"]})
+        )
+        .is_err());
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

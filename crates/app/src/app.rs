@@ -72,6 +72,8 @@ pub struct DmxCraftApp {
     about_open: bool,
     /// Open system dialog (Open / Save as).
     file_dialog: Option<file_dialog::Pending>,
+    /// “Import scenes” dialog (File menu).
+    scene_import: crate::scene_import::SceneImport,
     lock_dialog: Option<LockDialog>,
     /// Hash of the lock password – kept in memory only, forgotten after unlocking.
     lock_hash: Option<String>,
@@ -186,6 +188,7 @@ impl DmxCraftApp {
             mode_before_viz: Mode::Control,
             viz_window_was: false,
             file_dialog: None,
+            scene_import: Default::default(),
             lock_dialog: None,
             lock_hash: None,
             state,
@@ -420,6 +423,8 @@ impl DmxCraftApp {
                 }
             }
             MenuAction::SaveShowAs => self.start_file_dialog(ctx, Purpose::SaveShowAs),
+            MenuAction::ImportScenes if self.state.locked => {}
+            MenuAction::ImportScenes => self.start_file_dialog(ctx, Purpose::ImportScenes),
             MenuAction::OpenRecent(path) => {
                 if std::path::Path::new(&path).exists() {
                     self.open_show(&path);
@@ -723,12 +728,18 @@ impl DmxCraftApp {
                     match purpose {
                         Purpose::OpenShow => self.open_show(&path),
                         Purpose::SaveShowAs => self.save_show(&path),
+                        Purpose::ImportScenes => {
+                            let e = Self::lock(&self.engine);
+                            self.scene_import.open(&path, &e, &mut self.state);
+                        }
                     }
                 }
                 // Saving cancelled: do not close
                 None => self.close_after_save = false,
             }
         }
+        self.scene_import
+            .show(ctx, &mut Self::lock(&self.engine), &mut self.state);
 
         // Before closing: unsaved changes?
         if self.close_dialog {

@@ -23,6 +23,7 @@ mod obs;
 mod palettes;
 mod profiles;
 mod remote;
+mod scene_import;
 mod settings;
 mod settings_window;
 mod sound;
