@@ -98,8 +98,13 @@ jobs:
           mkdir -p dist/dmg
           cp -R dist/DMXCraft.app dist/dmg/
           ln -s /Applications dist/dmg/Applications
-          hdiutil create -volname DMXCraft -srcfolder dist/dmg -ov -format UDZO \
-            "dist/DMXCraft-macos-universal.dmg"
+          # hdiutil's own size estimate for -srcfolder is sometimes too small
+          # ("No space left on device"): give the image an explicit size,
+          # content plus 25 % and 32 MB headroom (UDZO compresses it anyway)
+          size_mb=$(du -sm dist/dmg | cut -f1)
+          size_mb=$(( size_mb + size_mb / 4 + 32 ))
+          hdiutil create -volname DMXCraft -srcfolder dist/dmg -ov -fs HFS+ \
+            -size "${size_mb}m" -format UDZO "dist/DMXCraft-macos-universal.dmg"
 
       - name: Wait for the release and upload
         run: |
