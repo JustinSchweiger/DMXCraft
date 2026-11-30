@@ -468,9 +468,11 @@ impl TimelineView {
                 i.key_pressed(egui::Key::Escape),
             )
         });
+        // (a click elsewhere takes the focus away – not asked for directly:
+        // the double-click that opens the field is itself a click elsewhere)
         if esc {
             self.markers.rename = None;
-        } else if enter || r.lost_focus() || r.clicked_elsewhere() {
+        } else if enter || r.lost_focus() {
             let name = text.trim().to_string();
             if let Some(m) = tl.marker_mut(id) {
                 m.name = name;
