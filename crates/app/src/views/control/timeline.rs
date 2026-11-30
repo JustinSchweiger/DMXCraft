@@ -16,8 +16,12 @@ use crate::ui::theme;
 use crate::ui::widgets::menu::{self, MenuItem};
 use crate::ui::widgets::{Icon, IconButton};
 
+mod markers;
 mod media;
 mod paint;
+#[cfg(test)]
+mod tests;
+use markers::*;
 pub(crate) use media::*;
 use paint::*;
 
@@ -109,6 +113,11 @@ pub struct TimelineView {
     marks: Vec<Mark>,
     /// Position (timeline, ms) of the last right-click on a block.
     menu_clip_ms: Option<f64>,
+    /// Markers on the ruler: selection, drag, renaming.
+    markers: MarkerUi,
+    /// Whole area and track area of the last frame (tests click into them).
+    #[cfg(test)]
+    geom: (Rect, Rect),
 }
 
 /// Beat of an audio block on the timeline.
@@ -148,6 +157,9 @@ impl Default for TimelineView {
             pending_grid: None,
             marks: Vec::new(),
             menu_clip_ms: None,
+            markers: MarkerUi::default(),
+            #[cfg(test)]
+            geom: (Rect::NOTHING, Rect::NOTHING),
         }
     }
 }
@@ -195,6 +207,7 @@ impl TimelineView {
             return;
         };
         let before = tl.clone();
+        self.markers_begin(scene, &tl, st);
         // a linked block (video + its sound) is always selected together
         if !st.timeline_sel.is_empty() {
             let all = tl.with_linked(&st.timeline_sel);
@@ -298,11 +311,21 @@ impl TimelineView {
         ui.allocate_rect(area, Sense::hover());
         let p = ui.painter_at(area);
         p.rect_filled(area, 0.0, theme::bg());
+        // the ruler gets a lane for the markers as soon as there are any
+        let marker_h = marker_lane_h(&tl);
         let lanes = Rect::from_min_max(
-            pos2(area.left() + HEADER_W, area.top() + ZOOMBAR_H + RULER_H),
+            pos2(
+                area.left() + HEADER_W,
+                area.top() + ZOOMBAR_H + marker_h + RULER_H,
+            ),
             area.max,
         );
-        let total = (tl.length_ms() as f64 + 30_000.0).max(60_000.0);
+        #[cfg(test)]
+        {
+            self.geom = (area, lanes);
+        }
+        let last_marker = tl.markers.last().map_or(0, |m| m.time_ms);
+        let total = (tl.length_ms().max(last_marker) as f64 + 30_000.0).max(60_000.0);
         // Mouse wheel: Ctrl = zoom, Alt/Shift = horizontal, otherwise vertical
         if ui.rect_contains_pointer(area) {
             let (scroll, zoom, alt, shift, pointer) = ui.input(|i| {
@@ -342,7 +365,7 @@ impl TimelineView {
             self.scroll_ms + 2.0 * visible_ms,
         );
         self.zoom_bar(ui, area, lanes, total);
-        self.ruler(ui, &p, area, lanes, &tl, e, scene, st);
+        self.ruler(ui, &p, area, lanes, &mut tl, e, scene, st, locked);
 
         // Tracks
         let content_h: f32 = tl.tracks.iter().map(row_h).sum::<f32>() + 30.0;
@@ -381,12 +404,13 @@ impl TimelineView {
         );
         if bg.clicked() {
             st.timeline_sel.clear();
+            self.clear_marker_selection();
             if let Some(q) = bg.interact_pointer_pos() {
                 self.paste_track = track_at(q.y);
             }
             // A click into the tracks sets the play position
             if let Some(q) = bg.interact_pointer_pos().filter(|q| q.x >= lanes.left()) {
-                let ms = self.snap(self.ms_at(q.x, lanes).max(0.0), &tl, &[], 0);
+                let ms = self.snap(self.ms_at(q.x, lanes).max(0.0), &tl, &marker_times(&tl), 0);
                 st.timeline_cursor = ms;
                 e.seek_timeline(scene, ms);
             }
@@ -540,6 +564,7 @@ impl TimelineView {
             .iter()
             .flat_map(|t| t.clips.iter().flat_map(|c| [c.start_ms, c.end_ms()]))
             .chain(std::iter::once(st.timeline_cursor as u64))
+            .chain(marker_times(&tl))
             .collect();
         let pointer = ui.input(|i| i.pointer.interact_pos());
         if let Some(q) = pointer {
@@ -1137,6 +1162,9 @@ impl TimelineView {
         {
             st.focus = crate::state::Focus::Timeline;
         }
+        // Markers: M drops one, “,” and “.” jump (also without a click into
+        // the timeline, like Space)
+        self.marker_keys(ui, &mut tl, e, scene, st, lanes, locked, running);
         let focus_free =
             !ui.ctx().egui_wants_keyboard_input() && st.focus == crate::state::Focus::Timeline;
         if focus_free && !locked {
@@ -1152,8 +1180,8 @@ impl TimelineView {
                 )
             });
             let first = st.timeline_sel.iter().next().copied();
-            if del && self.delete_level_point(&mut tl) {
-                // Del removed a level point, not the block
+            if del && (self.delete_selected_marker(&mut tl) || self.delete_level_point(&mut tl)) {
+                // Del removed a marker or a level point, not the block
             } else if let Some(cid) = first {
                 if del {
                     self.clip_action(&mut tl, st, ClipAction::Delete, cid);
@@ -1192,17 +1220,19 @@ impl TimelineView {
             p.rect_filled(cr, 4.0, theme::raised());
             p.galley(cr.min + Vec2::new(6.0, 3.0), chip, theme::text());
         }
-        // Play position
+        // Play position (below the marker lane: the markers stay grabbable)
+        let scale_top = area.top() + ZOOMBAR_H + marker_h;
+        self.marker_hairlines(&p, &tl, lanes, scale_top, area.bottom());
         let cx = self.x_at(st.timeline_cursor, lanes);
         if cx >= lanes.left() && cx <= lanes.right() {
             p.line_segment(
-                [pos2(cx, area.top() + ZOOMBAR_H), pos2(cx, area.bottom())],
+                [pos2(cx, scale_top), pos2(cx, area.bottom())],
                 Stroke::new(1.5, theme::OK),
             );
             let head = vec![
-                pos2(cx - 6.0, area.top() + ZOOMBAR_H),
-                pos2(cx + 6.0, area.top() + ZOOMBAR_H),
-                pos2(cx, area.top() + ZOOMBAR_H + 9.0),
+                pos2(cx - 6.0, scale_top),
+                pos2(cx + 6.0, scale_top),
+                pos2(cx, scale_top + 9.0),
             ];
             p.add(Shape::convex_polygon(head, theme::OK, Stroke::NONE));
         }
@@ -1424,16 +1454,20 @@ impl TimelineView {
         p: &egui::Painter,
         area: Rect,
         lanes: Rect,
-        tl: &Timeline,
+        tl: &mut Timeline,
         e: &mut Engine,
         scene: SceneId,
         st: &mut AppState,
+        locked: bool,
     ) {
-        let r = Rect::from_min_max(
+        // the whole ruler: marker lane (only with markers) above the scale
+        let whole = Rect::from_min_max(
             pos2(lanes.left(), area.top() + ZOOMBAR_H),
             pos2(lanes.right(), lanes.top()),
         );
-        p.rect_filled(r, 0.0, theme::surface());
+        p.rect_filled(whole, 0.0, theme::surface());
+        let marker_lane = Rect::from_min_max(whole.min, pos2(whole.right(), lanes.top() - RULER_H));
+        let r = Rect::from_min_max(marker_lane.left_bottom(), whole.max);
         let follow = self.follows_audio(tl);
         if follow {
             // Bars of the pieces: “piece · bar”, spacing at least 60 px; the start of
@@ -1517,7 +1551,7 @@ impl TimelineView {
         }
         // Click sets the play position; dragging (the mouse pointer disappears):
         // up/down zooms, left/right scrolls
-        let resp = ui.interact(r, ui.scope_id().with("ruler"), Sense::click_and_drag());
+        let resp = ui.interact(whole, ui.scope_id().with("ruler"), Sense::click_and_drag());
         // The playhead (triangle) stays grabbable and lies on top of the ruler
         let cx = self.x_at(st.timeline_cursor, lanes);
         let head = ui.interact(
@@ -1543,18 +1577,28 @@ impl TimelineView {
             // no sound while dragging, only after releasing at the new position
             st.audio.scrubbing = true;
         }
+        // the play position snaps to markers too
+        let targets = marker_times(tl);
         if let Some(q) = head.interact_pointer_pos().filter(|_| head.dragged()) {
-            let ms = self.snap(self.ms_at(q.x, lanes).max(0.0), tl, &[], 0);
+            let ms = self.snap(self.ms_at(q.x, lanes).max(0.0), tl, &targets, 0);
             st.timeline_cursor = ms;
             e.seek_timeline(scene, ms);
         }
         if resp.clicked() {
             if let Some(q) = resp.interact_pointer_pos() {
-                let ms = self.snap(self.ms_at(q.x, lanes).max(0.0), tl, &[], 0);
+                let ms = self.snap(self.ms_at(q.x, lanes).max(0.0), tl, &targets, 0);
                 st.timeline_cursor = ms;
                 e.seek_timeline(scene, ms);
             }
         }
+        // Right-click: markers (add here, jump to the previous/next one)
+        if resp.secondary_clicked() {
+            self.ruler_menu_at(resp.interact_pointer_pos().map(|q| self.ms_at(q.x, lanes)));
+        }
+        menu::context(&resp, |ui| {
+            self.ruler_menu(ui, tl, e, scene, st, lanes, locked);
+        });
+        self.marker_lane(ui, p, marker_lane, whole, lanes, tl, e, scene, st, locked);
         if resp.drag_started() {
             self.ruler_grab = resp.interact_pointer_pos();
             self.ruler_jump = None;

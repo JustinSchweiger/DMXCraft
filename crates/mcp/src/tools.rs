@@ -440,10 +440,19 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "update_timeline",
         title: "Change SUPER SCENE",
-        description: "Changes blocks of a SUPER SCENE (start, length, fades, level, speed, pre-position) and its settings (`allow_overlap`).",
+        description: "Changes blocks of a SUPER SCENE (start, length, fades, level, speed, pre-position), its settings (`allow_overlap`) and its markers (named places on the ruler, e.g. the parts of a song).",
         schema: || obj(props! {
             "scene": int("ID of the SUPER SCENE"),
             "allow_overlap": boolean("Blocks may overlap on a track"),
+            "markers": json!({ "type": "array", "description": "Replaces all markers of the timeline (empty array = none); current ones in get_scene", "items": {
+                "type": "object",
+                "properties": {
+                    "time_ms": { "type": "integer", "description": "Place on the timeline" },
+                    "name": { "type": "string", "description": "e.g. Verse 1, Drop, Blackout" },
+                    "color": { "type": "string", "description": "#rrggbb (optional, default neutral)" }
+                },
+                "required": ["time_ms"]
+            } }),
             "clips": json!({ "type": "array", "items": {
                 "type": "object",
                 "properties": {
@@ -988,6 +997,9 @@ pub fn call(host: &Host, name: &str, a: &Value) -> R {
             if let Some(v) = a.get("allow_overlap").and_then(Value::as_bool) {
                 tl.allow_overlap = v;
             }
+            if let Some(list) = a.get("markers") {
+                set_markers(tl, list)?;
+            }
             let mut changed = Vec::new();
             for c in a
                 .get("clips")
@@ -1003,8 +1015,9 @@ pub fn call(host: &Host, name: &str, a: &Value) -> R {
                 apply_clip_fields(cl, c)?;
                 changed.push(id);
             }
+            let markers = s.timeline().map_or(0, |tl| tl.markers.len());
             s.sync_timeline_length();
-            Ok(json!({ "scene": sid.0, "changed": changed }))
+            Ok(json!({ "scene": sid.0, "changed": changed, "markers": markers }))
         }
         "remove_timeline_clips" => {
             let sid = SceneId(req_u32(a, "scene")?);
@@ -1508,10 +1521,48 @@ fn scene_group_json(show: &Show, g: &dmxcraft_core::scene_group::SceneGroup) -> 
     })
 }
 
+/// Replace the markers of a timeline by `list` (`[{time_ms, name, color}]`).
+fn set_markers(tl: &mut Timeline, list: &Value) -> Result<(), String> {
+    let list = list.as_array().ok_or("`markers` must be an array")?;
+    let mut new = Vec::new();
+    for m in list {
+        let time = opt_u64(m, "time_ms").ok_or("Marker without `time_ms`")?;
+        let name = m.get("name").and_then(Value::as_str).unwrap_or("");
+        let color = match m.get("color").and_then(Value::as_str) {
+            Some(c) => Some(hex_color(c).ok_or(format!("Marker color `{c}` is not #rrggbb"))?),
+            None => None,
+        };
+        new.push((time, name.to_string(), color));
+    }
+    tl.markers.clear();
+    for (time, name, color) in new {
+        let id = tl.add_marker(time, &name);
+        if let Some(m) = tl.marker_mut(id) {
+            m.color = color.or(m.color);
+        }
+    }
+    Ok(())
+}
+
+/// `#rrggbb` (the `#` is optional) as RGB.
+fn hex_color(s: &str) -> Option<[u8; 3]> {
+    let s = s.trim().trim_start_matches('#');
+    if s.len() != 6 || !s.is_ascii() {
+        return None;
+    }
+    let n = u32::from_str_radix(s, 16).ok()?;
+    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+}
+
 fn timeline_json(show: &Show, tl: &Timeline) -> Value {
     json!({
         "length_ms": tl.length_ms(),
         "bpm": tl.bpm,
+        "markers": tl.markers.iter().map(|m| json!({
+            "time_ms": m.time_ms,
+            "name": m.name,
+            "color": m.color.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+        })).collect::<Vec<_>>(),
         "tracks": tl.tracks.iter().enumerate().map(|(i, t)| json!({
             "index": i, "name": t.name, "muted": t.muted,
             "kind": if t.kind == TrackKind::Media { "media" } else { "light" },
@@ -2263,6 +2314,27 @@ mod tests {
             &json!({"scene":sup_id,"clips":[{"scene":sup_id,"start_ms":0}]})
         )
         .is_err());
+        // Markers: the list replaces the old one and comes back sorted
+        ok(
+            &h,
+            "update_timeline",
+            json!({"scene":sup_id,"markers":[
+                {"time_ms":1500,"name":"Drop","color":"#ff3b4e"},
+                {"time_ms":0,"name":"Intro"}
+            ]}),
+        );
+        let s = ok(&h, "get_scene", json!({"id":sup_id}));
+        assert_eq!(s["timeline"]["markers"][0]["name"], "Intro");
+        assert_eq!(s["timeline"]["markers"][1]["time_ms"], 1500);
+        assert_eq!(s["timeline"]["markers"][1]["color"], "#ff3b4e");
+        assert!(call(
+            &h,
+            "update_timeline",
+            &json!({"scene":sup_id,"markers":[{"time_ms":0,"color":"red"}]})
+        )
+        .is_err());
+        let s = ok(&h, "update_timeline", json!({"scene":sup_id,"markers":[]}));
+        assert_eq!(s["markers"], 0);
 
         // Playback and output
         ok(&h, "play_scene", json!({"id":red_id}));
