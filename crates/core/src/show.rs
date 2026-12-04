@@ -64,6 +64,10 @@ pub struct Fixture {
     /// Placement in the 3D visualizer. `None` = automatic from the stage plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place3d: Option<crate::venue::Placement>,
+    /// Only for a head of a fixture with several heads ([`Show::heads`]):
+    /// which fixture and which of its heads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<crate::heads::HeadOf>,
 }
 
 /// Limits applied to a fixture on output – independent of scenes and
@@ -743,6 +747,11 @@ pub struct Show {
     universes: u8,
     pub fixture_types: Vec<FixtureType>,
     pub fixtures: Vec<Fixture>,
+    /// The heads of fixtures with several heads, each a fixture of its own
+    /// that shares the address block of its fixture. Follow the patch
+    /// ([`Show::sync_heads`]), sorted by ID.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heads: Vec<Fixture>,
     pub zones: Vec<Zone>,
     pub scenes: Vec<Scene>,
     #[serde(default)]
@@ -786,6 +795,7 @@ impl Show {
             universes: LEGACY_UNIVERSES,
             fixture_types: Vec::new(),
             fixtures: Vec::new(),
+            heads: Vec::new(),
             zones: Vec::new(),
             scenes: Vec::new(),
             groups: Vec::new(),
@@ -849,6 +859,7 @@ impl Show {
         show.universes = LEGACY_UNIVERSES;
         show.normalize();
         show.refine_channel_kinds();
+        show.sync_heads();
         Ok(show)
     }
 
@@ -922,11 +933,19 @@ impl Show {
         if let Some(f) = self.fixtures.get(i).filter(|f| f.id == id) {
             return Some(f);
         }
-        self.fixtures.iter().find(|f| f.id == id)
+        // heads of fixtures with several heads (sorted by ID as well)
+        let i = self.heads.partition_point(|f| f.id < id);
+        if let Some(f) = self.heads.get(i).filter(|f| f.id == id) {
+            return Some(f);
+        }
+        self.all_fixtures().find(|f| f.id == id)
     }
 
     pub fn fixture_mut(&mut self, id: FixtureId) -> Option<&mut Fixture> {
-        self.fixtures.iter_mut().find(|f| f.id == id)
+        self.fixtures
+            .iter_mut()
+            .chain(self.heads.iter_mut())
+            .find(|f| f.id == id)
     }
 
     pub fn type_of(&self, fixture: &Fixture) -> Option<&FixtureType> {
@@ -947,7 +966,7 @@ impl Show {
     }
 
     fn next_fixture_id(&self) -> FixtureId {
-        FixtureId(self.fixtures.iter().map(|f| f.id.0).max().unwrap_or(0) + 1)
+        FixtureId(self.all_fixtures().map(|f| f.id.0).max().unwrap_or(0) + 1)
     }
 
     /// Checks whether a fixture fits at this position. `ignore` allows
@@ -1012,7 +1031,9 @@ impl Show {
             plan_rotation: None,
             limits: FixtureLimits::default(),
             place3d: None,
+            head: None,
         });
+        self.sync_heads();
         Ok(id)
     }
 
@@ -1031,12 +1052,23 @@ impl Show {
             f.universe = universe;
             f.address = address;
         }
+        self.sync_heads();
         Ok(())
     }
 
-    /// Removes a fixture and all scene values that concern it.
+    /// Removes a fixture (with its heads) and all scene values that concern
+    /// it. A head goes only with its fixture.
     pub fn remove_fixture(&mut self, id: FixtureId) {
+        if self.heads.iter().any(|h| h.id == id) {
+            return;
+        }
         self.fixtures.retain(|f| f.id != id);
+        self.forget_fixture(id);
+        self.sync_heads();
+    }
+
+    /// Removes groups, tracker and scene references to a fixture.
+    pub(crate) fn forget_fixture(&mut self, id: FixtureId) {
         for g in &mut self.groups {
             g.fixtures.retain(|f| *f != id);
         }
@@ -1055,6 +1087,18 @@ impl Show {
         let Some(f) = self.fixture(id) else {
             return PlanShape::Round;
         };
+        // heads: round if they move, otherwise cells of a bar or matrix
+        if f.head.is_some() {
+            let moves = self.type_of(f).is_some_and(|t| {
+                t.has_kind(crate::fixture::ChannelKind::Pan)
+                    || t.has_kind(crate::fixture::ChannelKind::Tilt)
+            });
+            return if moves {
+                PlanShape::Round
+            } else {
+                PlanShape::Square
+            };
+        }
         f.plan_shape
             .or_else(|| self.type_of(f).map(PlanShape::guess))
             .unwrap_or(PlanShape::Round)
@@ -1062,6 +1106,7 @@ impl Show {
 
     /// Rotation of a fixture in the stage plan (degrees, 0..360).
     pub fn plan_rotation(&self, id: FixtureId) -> f32 {
+        let id = self.parent_of(id).unwrap_or(id);
         self.fixture(id)
             .and_then(|f| f.plan_rotation)
             .unwrap_or(0.0)
@@ -1141,12 +1186,14 @@ impl Show {
                 universe: pu,
                 address: pa,
                 plan_pos: Some(pos),
+                head: None,
                 ..f.clone()
             });
             out.push(id);
             u = pu;
             a = pa + ch;
         }
+        self.sync_heads();
         out
     }
 
@@ -1220,6 +1267,13 @@ impl Show {
     /// (below the ceiling, pointing down).
     pub fn placement3d(&self, id: FixtureId) -> crate::venue::Placement {
         if let Some(p) = self.fixture(id).and_then(|f| f.place3d) {
+            return p;
+        }
+        if let Some(p) = self
+            .fixture(id)
+            .filter(|f| f.head.is_some())
+            .and_then(|h| self.head_placement3d(h))
+        {
             return p;
         }
         let [w, h, d] = self.venue.size;
@@ -1305,6 +1359,13 @@ impl Show {
     }
 
     pub fn plan_position(&self, id: FixtureId) -> [f32; 2] {
+        if let Some(p) = self
+            .fixture(id)
+            .filter(|f| f.head.is_some())
+            .and_then(|h| self.head_plan_position(h))
+        {
+            return p;
+        }
         let idx = self.fixtures.iter().position(|f| f.id == id).unwrap_or(0);
         self.fixture(id)
             .and_then(|f| f.plan_pos)

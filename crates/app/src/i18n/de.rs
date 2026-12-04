@@ -1608,4 +1608,13 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("listening on UDP port {p}", "empfängt auf UDP-Port {p}"),
     ("Link, {n} peers", "Link, {n} Teilnehmer"),
     ("Follow external timecode (MIDI Timecode or Art-Net, switched on under Settings › Sync): the scene starts when the timecode reaches this position, follows it and stops at its end.", "Externem Timecode folgen (MIDI-Timecode oder Art-Net, eingeschaltet unter Einstellungen › Sync): Die Szene startet, wenn der Timecode diese Position erreicht, folgt ihm und stoppt an ihrem Ende."),
+("Heads", "Köpfe"),
+    ("{n} heads", "{n} Köpfe"),
+    ("Recognize heads", "Köpfe erkennen"),
+    ("Heads from numbered channel names (Pan 1, Red 1 …)", "Köpfe aus nummerierten Kanalnamen (Pan 1, Red 1 …)"),
+    ("Remove head", "Kopf entfernen"),
+    ("Add head", "Kopf hinzufügen"),
+    ("Distribute the channels automatically: by numbered names, otherwise in repeating blocks", "Kanäle automatisch verteilen: nach nummerierten Namen, sonst in sich wiederholenden Blöcken"),
+    ("Channels of head {n}", "Kanäle von Kopf {n}"),
+    ("Head {n}", "Kopf {n}"),
 ];

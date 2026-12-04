@@ -233,10 +233,13 @@ impl StageCanvas<'_> {
 
         let to_screen = |p: [f32; 2]| cam.to_screen(p);
         let zoom = cam.zoom;
-        let boxes: Vec<(FixtureId, Rect)> = self
+        // Heads of fixtures with several heads lie on top of their fixture;
+        // they are only selected one by one in CONTROL (in SETUP the fixture
+        // is moved and set up as a whole)
+        let heads_hit = self.mode == CanvasMode::Select;
+        let all_boxes: Vec<(FixtureId, Rect)> = self
             .show
-            .fixtures
-            .iter()
+            .all_fixtures()
             .map(|f| {
                 (
                     f.id,
@@ -249,6 +252,19 @@ impl StageCanvas<'_> {
                 )
             })
             .collect();
+        let boxes: Vec<(FixtureId, Rect)> = all_boxes
+            .iter()
+            .copied()
+            .filter(|(id, _)| heads_hit || self.show.parent_of(*id).is_none())
+            .collect();
+        // a fixture together with its heads
+        let with_heads = |id: FixtureId| -> Vec<FixtureId> {
+            let mut v = vec![id];
+            if heads_hit {
+                v.extend(self.show.heads_of(id));
+            }
+            v
+        };
         // Hit within the rotated outline (rotation around the center)
         let hit = |p: Pos2| {
             boxes
@@ -307,10 +323,18 @@ impl StageCanvas<'_> {
                 if !additive {
                     selected.clear();
                 }
+                // a fixture with heads only when the lasso holds all of it
+                // (otherwise just the heads it touches)
                 selected.extend(
                     boxes
                         .iter()
-                        .filter(|(_, b)| l.intersects(*b))
+                        .filter(|(id, b)| {
+                            if heads_hit && !self.show.heads_of(*id).is_empty() {
+                                l.contains_rect(*b)
+                            } else {
+                                l.intersects(*b)
+                            }
+                        })
                         .map(|(id, _)| *id),
                 );
             }
@@ -334,15 +358,20 @@ impl StageCanvas<'_> {
 
         // ----- Clicking -----
         if resp.clicked() {
-            match resp.interact_pointer_pos().and_then(hit) {
-                Some(id) if additive => {
-                    if !selected.remove(&id) {
-                        selected.insert(id);
+            // the frame of a fixture with heads: the fixture and all heads
+            match resp.interact_pointer_pos().and_then(hit).map(with_heads) {
+                Some(ids) if additive => {
+                    if ids.iter().all(|id| selected.contains(id)) {
+                        for id in &ids {
+                            selected.remove(id);
+                        }
+                    } else {
+                        selected.extend(ids);
                     }
                 }
-                Some(id) => {
+                Some(ids) => {
                     selected.clear();
-                    selected.insert(id);
+                    selected.extend(ids);
                 }
                 None if !additive => selected.clear(),
                 None => {}
@@ -365,14 +394,36 @@ impl StageCanvas<'_> {
 
         // ----- Drawing -----
         let hovered = resp.hover_pos().and_then(hit);
-        for (id, b) in &boxes {
+        for (id, b) in &all_boxes {
+            let split = !self.show.heads_of(*id).is_empty();
             // show the new position while dragging
-            let b = moves
-                .iter()
-                .find(|(m, _)| m == id)
-                .map(|(_, p)| fixture_rect(self.show, *id, to_screen(*p), zoom))
-                .unwrap_or(*b);
+            // heads move along with their fixture
+            let moved = |id: FixtureId| moves.iter().find(|(m, _)| *m == id).map(|(_, p)| *p);
+            let b = match self.show.parent_of(*id) {
+                Some(parent) => moved(parent).map_or(*b, |p| {
+                    let (from, head) =
+                        (fixture_pos(self.show, parent), fixture_pos(self.show, *id));
+                    let at = [head[0] + p[0] - from[0], head[1] + p[1] - from[1]];
+                    fixture_rect(self.show, *id, to_screen(at), zoom)
+                }),
+                None => moved(*id)
+                    .map(|p| fixture_rect(self.show, *id, to_screen(p), zoom))
+                    .unwrap_or(*b),
+            };
             let sel = selected.contains(id);
+            if split {
+                // housing: the heads are drawn on it
+                paint_fixture(
+                    &painter,
+                    PlanShape::Square,
+                    b,
+                    self.show.plan_rotation(*id),
+                    &[(Color32::BLACK, 0.0)],
+                    sel,
+                    Some(*id) == hovered,
+                );
+                continue;
+            }
             let mut colors = live_colors(self.show, *id, self.frame);
             // Strobe: off in the dark phase
             if let Some(hz) = strobe_hz(self.show, *id, self.frame) {
@@ -431,7 +482,9 @@ impl StageCanvas<'_> {
                 .type_of(f)
                 .map(|t| format!("{} {}", t.manufacturer, t.model).trim().to_string())
                 .unwrap_or_else(|| f.type_key.clone());
-            let ch = self.show.fixture_channels(f.id);
+            let ch = self
+                .show
+                .fixture_channels(self.show.parent_of(f.id).unwrap_or(f.id));
             let addr = tr!(
                 "Universe {u} · address {a}–{b}",
                 u = f.universe + 1,
@@ -551,6 +604,17 @@ impl StageCanvas<'_> {
 
 /// Screen rectangle of a fixture at a zoom factor.
 pub fn fixture_rect(show: &Show, id: FixtureId, center: Pos2, zoom: f32) -> Rect {
+    // fixtures with several heads: the grid of heads in a frame
+    let cell = |parent: FixtureId| show.head_cell_size(parent) * WORLD * zoom;
+    if let Some(parent) = show.parent_of(id) {
+        return Rect::from_center_size(center, Vec2::splat(cell(parent) * 0.86));
+    }
+    if let Some(l) = show.head_layout_of(id) {
+        let c = cell(id);
+        let margin = (c * 0.3).max(3.0);
+        let size = Vec2::new(f32::from(l.columns), f32::from(l.rows)) * c;
+        return Rect::from_center_size(center, size + Vec2::splat(margin * 2.0));
+    }
     let s = BOX * show.plan_size(id) * zoom;
     let size = match show.plan_shape(id) {
         PlanShape::BarHorizontal => Vec2::new(s * 2.8, s * 0.55),
@@ -567,11 +631,15 @@ pub fn fixture_rect(show: &Show, id: FixtureId, center: Pos2, zoom: f32) -> Rect
 pub fn strobe_hz(show: &Show, id: FixtureId, frame: &DmxFrame) -> Option<f32> {
     let f = show.fixture(id)?;
     let ty = show.type_of(f)?;
-    let i = ty
+    let Some(i) = ty
         .channels
         .iter()
-        .position(|c| c.kind == ChannelKind::Strobe)?;
-    let v = frame.get(usize::from(f.universe), f.address + i as u16)?;
+        .position(|c| c.kind == ChannelKind::Strobe)
+    else {
+        // a head without a strobe flashes with its fixture
+        return strobe_hz(show, show.parent_of(id)?, frame);
+    };
+    let v = frame.get(usize::from(f.universe), show.dmx_address(f, i as u16)?)?;
     ty.channels[i].strobe(v)
 }
 
@@ -594,8 +662,8 @@ pub fn live_colors(show: &Show, id: FixtureId, frame: &DmxFrame) -> Vec<(Color32
         return vec![(Color32::DARK_GRAY, 0.0)];
     };
     let value = |i: usize| -> f32 {
-        frame
-            .get(usize::from(f.universe), f.address + i as u16)
+        show.dmx_address(f, i as u16)
+            .and_then(|a| frame.get(usize::from(f.universe), a))
             .map_or(0.0, |v| f32::from(v) / 255.0)
     };
     let all = |k: ChannelKind| -> Vec<usize> {
@@ -615,6 +683,8 @@ pub fn live_colors(show: &Show, id: FixtureId, frame: &DmxFrame) -> Vec<(Color32
         all(ChannelKind::Uv),
     );
     let dimmers = all(ChannelKind::Dimmer);
+    // heads: the master dimmer of their fixture
+    let master = show.master_level(frame, id);
     let wheel_ch = all(ChannelKind::ColorWheel).first().copied();
     let wheel = wheel_ch.map(value);
     let pixels = [&reds, &greens, &blues, &whites, &uvs]
@@ -671,7 +741,7 @@ pub fn live_colors(show: &Show, id: FixtureId, frame: &DmxFrame) -> Vec<(Color32
             } else {
                 intensity
             };
-            let c = base.map(|x| (x * intensity).min(1.0));
+            let c = base.map(|x| (x * intensity * master).min(1.0));
             let lum = c[0].max(c[1]).max(c[2]);
             (
                 Color32::from_rgb(
@@ -703,8 +773,8 @@ pub fn paint_effects(
         return false;
     };
     let value = |i: usize| -> f32 {
-        frame
-            .get(usize::from(f.universe), f.address + i as u16)
+        show.dmx_address(f, i as u16)
+            .and_then(|a| frame.get(usize::from(f.universe), a))
             .map_or(0.0, |v| f32::from(v) / 255.0)
     };
     let find = |k: ChannelKind| ty.channels.iter().position(|c| c.kind == k);

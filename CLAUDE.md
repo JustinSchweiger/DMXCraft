@@ -15,7 +15,8 @@ Windows and macOS, output via USB DMX cables (Open DMX / FTDI).
 ```
 crates/core    data model (show, patch, scenes, zones, groups) + engine – no I/O, with tests;
                replace.rs = replace a fixture and translate its programming, import.rs =
-               import scenes from another show, engine/random.rs = random jump / step order
+               import scenes from another show, engine/random.rs = random jump / step order,
+               heads.rs = fixtures with several heads (layout, recognition, head fixtures)
 crates/output  DmxOutput trait, output thread, backends: devices.rs = one interface per
                universe (own thread, driver from the key); open_dmx.rs, enttec_pro.rs,
                vm116.rs, udmx.rs = USB; network.rs = Art-Net / sACN

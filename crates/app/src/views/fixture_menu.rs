@@ -341,17 +341,27 @@ pub fn menu(
 
 /// Executes a menu action.
 pub fn apply(e: &mut Engine, st: &mut AppState, action: FixtureAction) {
-    let ids: Vec<FixtureId> = e
-        .show()
+    let show = e.show();
+    // Groups take heads one by one; for the patch, the layout and the stage
+    // a head stands for its fixture
+    let members: Vec<FixtureId> = show
+        .all_fixtures()
+        .map(|f| f.id)
+        .filter(|id| st.selected.contains(id))
+        .collect();
+    let ids: Vec<FixtureId> = show
         .fixtures
         .iter()
         .map(|f| f.id)
-        .filter(|id| st.selected.contains(id))
+        .filter(|id| {
+            st.selected.contains(id) || show.heads_of(*id).iter().any(|h| st.selected.contains(h))
+        })
         .collect();
     match action {
         FixtureAction::AddToGroup(g) => {
             if let Some(group) = e.show_mut().groups.iter_mut().find(|x| x.id == g) {
-                for id in &ids {
+                let ids = &members;
+                for id in ids {
                     if !group.fixtures.contains(id) {
                         group.fixtures.push(*id);
                     }
@@ -365,12 +375,12 @@ pub fn apply(e: &mut Engine, st: &mut AppState, action: FixtureAction) {
         }
         FixtureAction::RemoveFromGroup(g) => {
             if let Some(group) = e.show_mut().groups.iter_mut().find(|x| x.id == g) {
-                group.fixtures.retain(|f| !ids.contains(f));
+                group.fixtures.retain(|f| !members.contains(f));
             }
         }
         FixtureAction::NewGroup => {
             let name = tr!("Group {n}", n = e.show().groups.len() + 1);
-            e.show_mut().add_group(name.clone(), ids);
+            e.show_mut().add_group(name.clone(), members);
             st.info(tr!(
                 "Created “{name}” – double-click the group to rename it",
                 name = name
@@ -383,13 +393,12 @@ pub fn apply(e: &mut Engine, st: &mut AppState, action: FixtureAction) {
                 .collect();
             st.selected = e
                 .show()
-                .fixtures
-                .iter()
+                .all_fixtures()
                 .filter(|f| types.contains(&f.type_key))
                 .map(|f| f.id)
                 .collect();
         }
-        FixtureAction::SelectAll => st.selected = e.show().fixtures.iter().map(|f| f.id).collect(),
+        FixtureAction::SelectAll => st.selected = e.show().all_fixtures().map(|f| f.id).collect(),
         FixtureAction::SelectNone => st.selected.clear(),
         FixtureAction::InvertOrder => {
             // Reverse the order in the patch (determines chaser/effect order).

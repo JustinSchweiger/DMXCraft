@@ -819,7 +819,7 @@ mod tests {
         );
 
         // one step back removes the whole import
-        history.track(&desk.engine, false);
+        history.track(&mut desk.engine, false);
         let before = history.undo(&Snapshot::of(&desk.engine)).unwrap();
         before.restore(&mut desk.engine);
         assert_eq!(desk.engine.show().scenes.len(), 1);

@@ -70,14 +70,17 @@ impl History {
         self.last = Some(show.clone());
     }
 
-    /// Call after every frame. `busy` = mouse pressed or text input.
-    pub fn track(&mut self, e: &Engine, busy: bool) {
+    /// Call after every frame. `busy` = mouse pressed or text input. A
+    /// change first brings the heads of fixtures with several heads up to
+    /// date (names, addresses, patch) so they are part of the same step.
+    pub fn track(&mut self, e: &mut Engine, busy: bool) {
         if busy {
             return;
         }
         match &self.last {
             Some(last) if last.matches(e) => {}
             Some(_) => {
+                e.show_mut().sync_heads();
                 let prev = self.last.replace(Snapshot::of(e)).expect("checked above");
                 self.undo.push(prev);
                 if self.undo.len() > LIMIT {
@@ -124,10 +127,10 @@ mod tests {
         let tr = e.show_mut().add_tracker("T", Vec::new());
         h.reset(&Snapshot::of(&e));
         e.show_mut().tracker_mut(tr).unwrap().active = true;
-        h.track(&e, false);
+        h.track(&mut e, false);
         assert!(!h.can_undo(), "switching following is not a change");
         e.show_mut().name = "B".into();
-        h.track(&e, false);
+        h.track(&mut e, false);
         let prev = h.undo(&Snapshot::of(&e)).unwrap();
         prev.restore(&mut e);
         assert_eq!(e.show().name, "A");
@@ -140,9 +143,9 @@ mod tests {
         let mut e = Engine::new(Show::new("A", 8));
         h.reset(&Snapshot::of(&e));
         e.show_mut().name = "B".into();
-        h.track(&e, true); // busy: take nothing over
+        h.track(&mut e, true); // busy: take nothing over
         assert!(!h.can_undo());
-        h.track(&e, false);
+        h.track(&mut e, false);
         assert!(h.can_undo());
         let prev = h.undo(&Snapshot::of(&e)).unwrap();
         assert_eq!(prev.show.name, "A");
@@ -151,7 +154,7 @@ mod tests {
         assert_eq!(next.show.name, "B");
         next.restore(&mut e);
         // An unchanged state does not create a step
-        h.track(&e, false);
+        h.track(&mut e, false);
         assert!(!h.can_redo());
         assert_eq!(h.undo.len(), 1);
     }
@@ -166,7 +169,7 @@ mod tests {
             channel: 0,
         };
         e.set_live(ch, 200);
-        h.track(&e, false);
+        h.track(&mut e, false);
         h.undo(&Snapshot::of(&e)).unwrap().restore(&mut e);
         assert!(e.live().is_empty());
     }

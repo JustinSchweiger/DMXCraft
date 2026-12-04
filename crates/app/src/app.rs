@@ -127,6 +127,7 @@ fn fill_types(s: &mut Show) {
         .flat_map(|u| u.types)
         .collect();
     dmxcraft_ofl::fill_details(s, &own);
+    s.sync_heads();
 }
 
 impl DmxCraftApp {
@@ -1612,7 +1613,7 @@ impl eframe::App for DmxCraftApp {
         let busy = ctx.input(|i| i.pointer.any_down())
             || ctx.memory(|m| m.focused().is_some())
             || self.state.viewport_busy;
-        self.history.track(&Self::lock(&self.engine), busy);
+        self.history.track(&mut Self::lock(&self.engine), busy);
     }
 }
 

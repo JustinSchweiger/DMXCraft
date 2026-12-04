@@ -225,8 +225,7 @@ impl AppState {
         let known: BTreeSet<FixtureId> = self.selection_order.iter().copied().collect();
         let mut new: Vec<FixtureId> = sel.difference(&known).copied().collect();
         let pos = |f: &FixtureId| {
-            show.fixtures
-                .iter()
+            show.all_fixtures()
                 .position(|x| x.id == *f)
                 .unwrap_or(usize::MAX)
         };

@@ -717,7 +717,7 @@ impl Engine {
     /// Scale the color channels of fixtures with a virtual dimmer by its value
     /// (the ratio of the colors is kept, 255 = unchanged).
     fn apply_virtual_dimmers(show: &Show, values: &mut HashMap<ChannelRef, u8>) {
-        for f in &show.fixtures {
+        for f in show.all_fixtures() {
             let Some(dim) = values.get(&ChannelRef::virtual_dimmer(f.id)).copied() else {
                 continue;
             };
@@ -1236,7 +1236,7 @@ impl Engine {
 
         // 1) Defaults
         let mut values: HashMap<ChannelRef, u8> = HashMap::default();
-        for f in &show.fixtures {
+        for f in show.all_fixtures() {
             if let Some(ty) = show.type_of(f) {
                 for (i, def) in ty.channels.iter().enumerate() {
                     let ch = ChannelRef {
@@ -1409,7 +1409,7 @@ impl Engine {
         // 6) Master / blackout
         let master = if self.blackout { 0.0 } else { self.master };
         if master < 1.0 {
-            for f in &show.fixtures {
+            for f in show.all_fixtures() {
                 let Some(ty) = show.type_of(f) else {
                     continue;
                 };
@@ -1434,7 +1434,7 @@ impl Engine {
         }
 
         // 4b) Fixture limits
-        for f in &show.fixtures {
+        for f in show.all_fixtures() {
             let lim = f.limits;
             if lim.is_default() {
                 continue;
@@ -1511,10 +1511,23 @@ impl Engine {
             }
         }
 
-        // 5) Write into the frame (one pass over the values)
+        // 5) Write into the frame (one pass over the values). Heads share the
+        // addresses of their fixture: what is set on a head wins, after it.
+        let mut heads = Vec::new();
         for (ch, v) in values.iter().filter(|(ch, _)| !ch.is_virtual()) {
             if let Some(f) = show.fixture(ch.fixture) {
-                frame.set(usize::from(f.universe), f.address + ch.channel, *v);
+                if f.head.is_some() {
+                    if touched.contains(ch) {
+                        heads.push((f, ch.channel, *v));
+                    }
+                } else {
+                    frame.set(usize::from(f.universe), f.address + ch.channel, *v);
+                }
+            }
+        }
+        for (f, channel, v) in heads {
+            if let Some(a) = show.dmx_address(f, channel) {
+                frame.set(usize::from(f.universe), a, v);
             }
         }
     }

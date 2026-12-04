@@ -87,9 +87,17 @@ pub fn fader_groups(e: &Engine, st: &AppState) -> Vec<FaderGroup> {
         let Some(ty) = e.show().type_of(f) else {
             continue;
         };
+        // Fixtures with several heads: the channels of the heads are set on
+        // the heads, the fixture keeps the rest (master dimmer, strobe …)
+        let own = |i: usize| !e.show().is_head_channel(f.id, i as u16);
         // Color fixtures without their own dimmer: virtual dimmer (scales the
         // colors)
-        if ty.needs_virtual_dimmer() {
+        let own_colors = ty
+            .channels
+            .iter()
+            .enumerate()
+            .any(|(i, c)| c.kind.is_color_intensity() && own(i));
+        if ty.needs_virtual_dimmer() && own_colors {
             let ch = ChannelRef::virtual_dimmer(f.id);
             match groups
                 .iter_mut()
@@ -105,7 +113,7 @@ pub fn fader_groups(e: &Engine, st: &AppState) -> Vec<FaderGroup> {
                 }),
             }
         }
-        for (i, def) in ty.channels.iter().enumerate() {
+        for (i, def) in ty.channels.iter().enumerate().filter(|(i, _)| own(*i)) {
             let ch = ChannelRef {
                 fixture: f.id,
                 channel: i as u16,

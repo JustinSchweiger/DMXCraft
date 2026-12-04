@@ -87,6 +87,7 @@ pub fn format() -> R {
         name: "6 channel".into(),
         short_name: "6ch".into(),
         channels: example.channels.iter().map(|c| c.name.clone()).collect(),
+        heads: None,
     }];
     Ok(json!({
         "example": serde_json::to_value(&example).map_err(|e| e.to_string())?,

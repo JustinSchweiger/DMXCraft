@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use super::hash01;
 use crate::fixture::ChannelKind;
-use crate::plan;
 use crate::show::{ChannelRef, FixtureId, Show};
 
 /// A channel type moved by the effect, with value range.
@@ -48,11 +47,10 @@ pub fn fixture_beams(show: &Show, fixtures: &[FixtureId]) -> Vec<FixtureBeam> {
     fixtures
         .iter()
         .filter_map(|&id| {
-            let f = show.fixture(id)?;
-            let idx = show.fixtures.iter().position(|x| x.id == id).unwrap_or(0);
+            show.fixture(id)?;
             Some(FixtureBeam {
                 fixture: id,
-                pos: f.plan_pos.unwrap_or_else(|| plan::default_position(idx)),
+                pos: show.plan_position(id),
             })
         })
         .collect()

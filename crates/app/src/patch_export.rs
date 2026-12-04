@@ -235,6 +235,7 @@ pub(crate) mod tests {
                 .map(|i| ChannelDef::new(format!("Ch {}", i + 1), ChannelKind::Dimmer))
                 .collect(),
             physical: None,
+            heads: None,
         }
     }
 

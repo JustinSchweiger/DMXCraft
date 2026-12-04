@@ -398,6 +398,7 @@ mod tests {
                 .map(|k| ChannelDef::new(format!("{k:?}"), *k))
                 .collect(),
             physical: None,
+            heads: None,
         }
     }
 

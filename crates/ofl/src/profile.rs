@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use dmxcraft_core::heads::{HeadDef, HeadLayout};
 use dmxcraft_core::{ChannelKind, FixtureType};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -863,6 +864,99 @@ pub struct ProfileMode {
     pub short_name: String,
     /// Channel names (also fine ones like “Pan fine”); empty = unused channel.
     pub channels: Vec<String>,
+    /// Heads that can be controlled one by one. `None` = recognized from the
+    /// channel names (“Pan 1”, “Red 1” …).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heads: Option<ModeHeads>,
+}
+
+/// Heads of a mode in a grid (see [`dmxcraft_core::heads::HeadLayout`]).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModeHeads {
+    pub columns: u8,
+    pub rows: u8,
+    pub heads: Vec<ProfileHead>,
+}
+
+/// One head: its channels (by name; fine channels follow their channel)
+/// and its cell in the grid (column, row).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProfileHead {
+    pub channels: Vec<String>,
+    pub cell: [u8; 2],
+}
+
+impl ModeHeads {
+    /// From the layout of a fixture type of this mode (channel indices →
+    /// names; fine channels are left out, they follow their channel).
+    pub fn from_layout(layout: &HeadLayout, mode: &ProfileMode, profile: &Profile) -> Self {
+        Self {
+            columns: layout.columns,
+            rows: layout.rows,
+            heads: layout
+                .heads
+                .iter()
+                .map(|h| ProfileHead {
+                    channels: h
+                        .channels
+                        .iter()
+                        .filter_map(|&c| mode.channels.get(usize::from(c)))
+                        .filter(|n| !n.is_empty() && profile.resolve(n).is_none_or(|(_, f)| f == 0))
+                        .cloned()
+                        .collect(),
+                    cell: h.cell,
+                })
+                .collect(),
+        }
+    }
+
+    /// Layout for the fixture type of the mode: names → channel numbers,
+    /// with the fine channels of each channel.
+    pub fn layout(&self, mode: &ProfileMode, profile: &Profile) -> HeadLayout {
+        let index = |n: &str| mode.channels.iter().position(|c| c == n).map(|i| i as u16);
+        let mut l = HeadLayout {
+            columns: self.columns,
+            rows: self.rows,
+            heads: self
+                .heads
+                .iter()
+                .map(|h| {
+                    let mut channels: Vec<u16> = Vec::new();
+                    for name in &h.channels {
+                        let fines = profile
+                            .channel(name)
+                            .map(|c| c.fine_names())
+                            .unwrap_or_default();
+                        for n in std::iter::once(name).chain(fines.iter()) {
+                            if let Some(i) = index(n).filter(|i| !channels.contains(i)) {
+                                channels.push(i);
+                            }
+                        }
+                    }
+                    channels.sort_unstable();
+                    HeadDef {
+                        channels,
+                        cell: h.cell,
+                    }
+                })
+                .collect(),
+        };
+        l.fit();
+        l
+    }
+
+    /// Heads recognized from the channel names of a mode (`None`: one head).
+    pub fn detect(mode: &ProfileMode, profile: &Profile) -> Option<Self> {
+        let channels: Vec<dmxcraft_core::ChannelDef> = mode
+            .channels
+            .iter()
+            .map(|n| dmxcraft_core::ChannelDef::new(n.clone(), profile.kind_of(n)))
+            .collect();
+        let layout = dmxcraft_core::heads::detect_heads(&channels)?;
+        Some(Self::from_layout(&layout, mode, profile))
+    }
 }
 
 /// Errors in the profile that prevent saving.
@@ -1344,6 +1438,7 @@ impl Profile {
                 name: s(m, "name"),
                 short_name: s(m, "shortName"),
                 channels,
+                heads: None,
             });
         }
         p.modes = modes;
@@ -1407,6 +1502,7 @@ impl Profile {
                 name: ty.mode.clone(),
                 short_name: String::new(),
                 channels,
+                heads: None,
             });
         }
         // Guess the category from the channels
@@ -1443,6 +1539,7 @@ impl Profile {
             .zip(&self.modes)
             .map(|(mut ty, m)| {
                 ty.key = format!("{KEY_PREFIX}{key}/{}", m.id);
+                ty.heads = m.heads.as_ref().map(|h| h.layout(m, self));
                 // Beam angle at DMX 0 and at 255: the order gives the zoom
                 // (or focus) direction, which OFL itself can't express.
                 let [a, b] = self.physical.beam_angle;
@@ -1715,6 +1812,38 @@ mod tests {
                 .unwrap()
                 .zoom_reversed
         );
+    }
+
+    #[test]
+    fn heads_of_a_mode_reach_the_fixture_type() {
+        let mut p = spot();
+        // two “heads”: pan (with its fine channel) and red, the dimmer stays
+        p.modes[0].heads = Some(ModeHeads {
+            columns: 1,
+            rows: 2,
+            heads: vec![
+                ProfileHead {
+                    channels: vec!["Pan".into()],
+                    cell: [0, 1],
+                },
+                ProfileHead {
+                    channels: vec!["Red".into()],
+                    cell: [0, 0],
+                },
+            ],
+        });
+        let ty = &p.fixture_types().unwrap()[0];
+        let l = ty.head_layout().unwrap();
+        assert_eq!((l.columns, l.rows), (1, 2));
+        assert_eq!(l.heads[0].channels, vec![0, 1]);
+        assert_eq!(l.heads[0].cell, [0, 1]);
+        assert_eq!(l.heads[1].channels, vec![3]);
+        // and back: fine channels are left out, they follow
+        let back = ModeHeads::from_layout(&l, &p.modes[0], &p);
+        assert_eq!(back.heads[0].channels, vec!["Pan".to_string()]);
+        // the mode without heads of its own: recognized by names (none here)
+        assert!(p.fixture_types().unwrap()[1].head_layout().is_none());
+        assert_eq!(Profile::from_json(&p.to_json()).unwrap(), p);
     }
 
     #[test]

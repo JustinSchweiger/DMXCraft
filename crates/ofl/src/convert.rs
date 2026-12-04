@@ -788,6 +788,7 @@ pub fn convert_fixture(
         }
         out_modes.push(FixtureType {
             physical,
+            heads: None,
             key,
             manufacturer: manufacturer.to_string(),
             model: name.clone(),

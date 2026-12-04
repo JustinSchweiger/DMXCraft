@@ -1423,6 +1423,7 @@ pub fn plan_replace(
         mode: String::new(),
         channels: Vec::new(),
         physical: None,
+        heads: None,
     };
     let targets: Vec<&crate::show::Fixture> = show
         .fixtures
@@ -1775,6 +1776,7 @@ pub fn apply_replace(show: &mut Show, plan: &ReplacePlan) {
             }
         }
     }
+    show.sync_heads();
 }
 
 /// [`apply_replace`] on the show of an engine; programmer and live values of

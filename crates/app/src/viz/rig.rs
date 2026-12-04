@@ -214,10 +214,23 @@ pub fn build(
     let show = engine.show();
     let mut out = Vec::new();
     let mut fog_boost: f32 = 0.0;
-    for f in &show.fixtures {
+    // Heads that move on their own are drawn as moving heads of their own
+    // (instead of their fixture); other heads are cells of their fixture.
+    let moves = |id: FixtureId| {
+        show.fixture(id)
+            .and_then(|f| show.type_of(f))
+            .is_some_and(|t| t.has_kind(K::Pan) || t.has_kind(K::Tilt))
+    };
+    for f in show.all_fixtures() {
+        let drawn_by_heads = show.heads_of(f.id).first().is_some_and(|h| moves(*h));
+        if drawn_by_heads || (f.head.is_some() && !moves(f.id)) {
+            continue;
+        }
         let Some(ty) = show.type_of(f) else {
             continue;
         };
+        // heads: the master dimmer of their fixture
+        let master = show.master_level(frame, f.id);
         let kind = kind(show, f.id);
         let p = placement(show, f.id);
         let rot = Mat3::from_cols_array_2d(&rotation(p.rotation));
@@ -259,10 +272,8 @@ pub fn build(
         };
         let raw = |i: usize| (value(i) * 255.0).round() as u8;
         // Shutter/strobe by the value ranges of the fixture file
-        let shutter_on = match by_kind(K::Strobe)
-            .first()
-            .and_then(|i| ty.channels[*i].strobe(raw(*i)))
-        {
+        // (a head without a strobe flashes with its fixture)
+        let shutter_on = match crate::ui::widgets::stage_canvas::strobe_hz(show, f.id, frame) {
             None => true,
             Some(hz) if hz <= 0.0 => false,
             Some(hz) => (t * hz).fract() < 0.25,
@@ -365,7 +376,7 @@ pub fn build(
                     body,
                 );
                 bracket(&mut parts, base, 0.5, body);
-                let light = cell_light(&get, wheel_c, 0, 1);
+                let light = master * cell_light(&get, wheel_c, 0, 1);
                 let half = phys_half.unwrap_or(30.0);
                 for x in [-0.11f32, 0.11] {
                     cylinder(
@@ -461,7 +472,7 @@ pub fn build(
                         0.6,
                     );
                 }
-                let light = cell_light(&get, wheel_c, 0, 1);
+                let light = master * cell_light(&get, wheel_c, 0, 1);
                 let o = base.transform_point3(Vec3::new(0.0, -len - 0.035, 0.0));
                 let d = base.transform_vector3(down).normalize();
                 let lens_m = base
@@ -509,7 +520,7 @@ pub fn build(
                 }
                 for c in 0..cells {
                     let x = -width * 0.5 + width * (c as f32 + 0.5) / cells as f32;
-                    let light = cell_light(&get, wheel_c, c, cells);
+                    let light = master * cell_light(&get, wheel_c, c, cells);
                     let o = base.transform_point3(Vec3::new(x, -0.082, 0.0));
                     let d = base.transform_vector3(down).normalize();
                     add_lens(
@@ -647,7 +658,7 @@ pub fn build(
                     trim,
                     0.7,
                 );
-                let light = cell_light(&get, wheel_c, 0, cells.max(1));
+                let light = master * cell_light(&get, wheel_c, 0, cells.max(1));
                 let o = head.transform_point3(sc(Vec3::new(0.0, -hl * 0.5 - 0.02, 0.0)));
                 let d = head.transform_vector3(down).normalize();
                 let lens_m = head
@@ -698,7 +709,7 @@ pub fn build(
                     ),
                     body,
                 );
-                let light = cell_light(&get, wheel_c, 0, 1);
+                let light = master * cell_light(&get, wheel_c, 0, 1);
                 let light = if light.max_element() < 0.01 {
                     // Laser without a color channel: green when any channel is active
                     let any = (0..ty.channels.len()).any(|i| value(i) > 0.05);

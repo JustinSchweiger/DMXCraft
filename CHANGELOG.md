@@ -6,6 +6,10 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+### Added
+- Fixtures with several heads or segments (multi-head bars, pixel bars) can be controlled head by head. In the stage plan the heads sit as cells in the fixture's frame: click a cell for one head, the frame for the whole fixture. Groups, effects, scenes and the 3D visualizer work on single heads.
+- Heads are recognized from numbered channel names (Pan 1, Red 1 and so on). The new Heads tab in the Profile builder sets them by hand: a grid of columns and rows, heads dragged into its cells, and the channels of each head.
+
 ### Fixed
 - AI assistant: adding an effect with invalid parameters no longer leaves a half-configured effect in the scene.
 

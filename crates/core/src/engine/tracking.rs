@@ -128,12 +128,16 @@ impl Engine {
         let lim = fx.limits;
         let read = |k: K, kf: K| -> Option<u16> {
             let i = ty.channels.iter().position(|c| c.kind == k)?;
-            let c = frame.get(usize::from(fx.universe), fx.address + i as u16)?;
+            let at = |i: usize| {
+                let a = self.show.dmx_address(fx, i as u16)?;
+                frame.get(usize::from(fx.universe), a)
+            };
+            let c = at(i)?;
             let fine = ty
                 .channels
                 .iter()
                 .position(|c| c.kind == kf)
-                .and_then(|j| frame.get(usize::from(fx.universe), fx.address + j as u16))
+                .and_then(at)
                 .unwrap_or(0);
             Some(u16::from(c) << 8 | u16::from(fine))
         };
@@ -315,6 +319,9 @@ impl Engine {
             return None;
         }
         let f = self.show.fixture(ch.fixture)?;
-        frame.get(usize::from(f.universe), f.address + ch.channel)
+        frame.get(
+            usize::from(f.universe),
+            self.show.dmx_address(f, ch.channel)?,
+        )
     }
 }

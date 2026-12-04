@@ -293,6 +293,7 @@ pub fn convert_qxf(xml: &str) -> Result<LibraryFixture, OflError> {
         let physical = qlc_physical(mode).or_else(|| qlc_physical(root));
         modes.push(FixtureType {
             physical,
+            heads: None,
             key,
             manufacturer: manufacturer.clone(),
             model: model.clone(),

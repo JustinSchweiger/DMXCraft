@@ -15,6 +15,7 @@ fn ty(key: &str, channels: &[(&str, K)]) -> FixtureType {
             .map(|(n, k)| ChannelDef::new(*n, *k))
             .collect(),
         physical: None,
+        heads: None,
     }
 }
 

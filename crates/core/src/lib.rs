@@ -13,6 +13,7 @@ pub mod engine;
 pub mod fasthash;
 pub mod fixture;
 pub mod fx;
+pub mod heads;
 pub mod import;
 pub mod library;
 pub mod look;

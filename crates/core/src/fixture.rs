@@ -505,6 +505,11 @@ pub struct FixtureType {
     /// Beam angle, pan/tilt range, dimensions – if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub physical: Option<Physics>,
+    /// Heads or segments that can be controlled one by one (multi-head bars,
+    /// pixel bars). `None` = recognized from the channel names
+    /// ([`crate::heads::detect_heads`]); a layout without heads = one head.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heads: Option<crate::heads::HeadLayout>,
 }
 
 impl FixtureType {

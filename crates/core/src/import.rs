@@ -941,6 +941,7 @@ mod tests {
                 .map(|k| ChannelDef::new(k.label(), *k))
                 .collect(),
             physical: None,
+            heads: None,
         };
         let a = ty("acme/wash-a", "A", &[K::Dimmer, K::Red, K::Green, K::Blue]);
         let b = ty(

@@ -464,7 +464,7 @@ impl StageView {
             ui.spacing_mut().item_spacing.x = theme::SP_S;
             ui.label(theme::heading_text(t("Groups")));
             ui.label(egui::RichText::new("|").color(theme::text_faint()));
-            let all: BTreeSet<FixtureId> = show.fixtures.iter().map(|f| f.id).collect();
+            let all: BTreeSet<FixtureId> = show.all_fixtures().map(|f| f.id).collect();
             if let Some(a) = group_pill(ui, None, t("All"), &all, &st.selected) {
                 actions.push(a);
             }

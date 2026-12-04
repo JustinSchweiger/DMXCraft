@@ -17,7 +17,6 @@ pub mod mapping;
 pub mod motion;
 
 use crate::fixture::ChannelKind;
-use crate::plan;
 use crate::show::{ChannelRef, FixtureId, Show};
 
 /// Template of a COLOR FX.
@@ -242,8 +241,7 @@ pub fn beams(show: &Show, fixtures: &[FixtureId]) -> Vec<Beam> {
         let Some(ty) = show.type_of(f) else {
             continue;
         };
-        let idx = show.fixtures.iter().position(|x| x.id == id).unwrap_or(0);
-        let pos = f.plan_pos.unwrap_or_else(|| plan::default_position(idx));
+        let pos = show.plan_position(id);
         let of = |k: ChannelKind| -> Vec<u16> {
             ty.channels
                 .iter()

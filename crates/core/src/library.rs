@@ -22,6 +22,7 @@ fn ft(key: &str, model: &str, mode: &str, mut channels: Vec<ChannelDef>) -> Fixt
     }
     FixtureType {
         physical: None,
+        heads: None,
         key: key.into(),
         manufacturer: "Generic".into(),
         model: model.into(),

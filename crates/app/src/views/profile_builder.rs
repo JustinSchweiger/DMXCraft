@@ -1,10 +1,13 @@
 //! Tools → Profile Builder: create your own fixtures (modeled on the fixture
 //! editor of the Open Fixture Library).
 //!
-//! Tabs: General, Physical, Channels (with DMX ranges), Modes, Check.
+//! Tabs: General, Physical, Channels (with DMX ranges), Modes, Heads
+//! ([`heads`]), Check.
 //! Saved in the config folder ([`crate::profiles`]); the fixtures then
 //! appear in the library under “My fixtures”.
 //! Export as an OFL file (to share or submit to the OFL).
+
+mod heads;
 
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
@@ -54,15 +57,17 @@ enum Tab {
     Physical,
     Channels,
     Modes,
+    Heads,
     Check,
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [
+    const ALL: [Tab; 6] = [
         Tab::General,
         Tab::Physical,
         Tab::Channels,
         Tab::Modes,
+        Tab::Heads,
         Tab::Check,
     ];
 
@@ -72,6 +77,7 @@ impl Tab {
             Tab::Physical => t("Physical"),
             Tab::Channels => t("Channels"),
             Tab::Modes => t("Modes"),
+            Tab::Heads => t("Heads"),
             Tab::Check => t("Check"),
         }
     }
@@ -82,6 +88,7 @@ impl Tab {
             Tab::Physical => Icon::Cube,
             Tab::Channels => Icon::Sliders,
             Tab::Modes => Icon::Stack,
+            Tab::Heads => Icon::GridFour,
             Tab::Check => Icon::ListChecks,
         }
     }
@@ -106,6 +113,8 @@ pub struct ProfileBuilder {
     /// Dragging a range border: pixels not consumed yet.
     drag_acc: f32,
     sel_mode: usize,
+    /// Selected head in the “Heads” tab.
+    sel_head: usize,
     /// Waiting for confirmation: discard unsaved changes?
     pending: Option<Profile>,
     file: Option<(FileJob, Receiver<Option<PathBuf>>)>,
@@ -155,6 +164,7 @@ impl ProfileBuilder {
         self.sel_channel = 0;
         self.sel_range = 0;
         self.sel_mode = 0;
+        self.sel_head = 0;
     }
 
     pub fn is_open(&self) -> bool {
@@ -268,6 +278,7 @@ impl ProfileBuilder {
                 match self.tab {
                     Tab::Channels => self.channels_tab(&mut cui, content),
                     Tab::Modes => self.modes_tab(&mut cui, content),
+                    Tab::Heads => self.heads_tab(&mut cui, content),
                     tab => {
                         egui::ScrollArea::vertical()
                             .id_salt(("builder_scroll", tab as u8))
@@ -824,6 +835,7 @@ impl ProfileBuilder {
                     name: unique(&names, &tr!("{n}-channel", n = channels.len())),
                     short_name: String::new(),
                     channels,
+                    heads: None,
                 });
                 self.sel_mode = p.modes.len() - 1;
                 self.focus_name = true;
@@ -1023,6 +1035,7 @@ fn new_profile() -> Profile {
             name: tr!("{n}-channel", n = 1),
             short_name: String::new(),
             channels: vec![dimmer.name.clone()],
+            heads: None,
         }],
         channels: vec![dimmer],
         ..Profile::default()
