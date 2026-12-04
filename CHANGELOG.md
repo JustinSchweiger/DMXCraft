@@ -6,6 +6,9 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+### Fixed
+- AI assistant: adding an effect with invalid parameters no longer leaves a half-configured effect in the scene.
+
 ## v1.7.0 - 2026-11-30
 
 ### Added

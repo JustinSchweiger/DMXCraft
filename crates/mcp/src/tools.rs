@@ -2017,15 +2017,9 @@ fn add_effect(e: &mut Engine, a: &Value) -> R {
                 .into(),
         );
     }
-    if s.steps.is_empty() {
-        s.steps.push(Step::new(Vec::new()));
-    }
-    let fid = s.add_effect(kind);
-    let fx = s
-        .effects
-        .iter_mut()
-        .find(|f| f.id == fid)
-        .ok_or("Effect missing")?;
+    // build the effect completely first: invalid params leave the scene untouched
+    let fid = s.effects.iter().map(|f| f.id).max().unwrap_or(0) + 1;
+    let mut fx = Effect::new(fid, kind);
     fx.fixtures = fixtures;
     if let Some(p) = a.get("params").filter(|v| v.is_object()) {
         let mut p = p.clone();
@@ -2033,8 +2027,12 @@ fn add_effect(e: &mut Engine, a: &Value) -> R {
             o.remove("id");
             o.remove("kind");
         }
-        *fx = merged(fx, &p)?;
+        fx = merged(&fx, &p)?;
     }
+    if s.steps.is_empty() {
+        s.steps.push(Step::new(Vec::new()));
+    }
+    s.effects.push(fx);
     changed_scene(e, sid, a)
 }
 
@@ -2380,6 +2378,36 @@ mod tests {
         assert_eq!(got["settings"]["jump_random"], true);
         assert_eq!(got["settings"]["jump_to_scenes"], json!([a]));
         assert_eq!(got["settings"]["random_steps"], true, "merged");
+    }
+
+    #[test]
+    fn failed_add_effect_leaves_scene_unchanged() {
+        let h = host();
+        let bank = ok(&h, "create_bank", json!({"name":"B"}))["bank"]
+            .as_u64()
+            .unwrap();
+        let id = ok(
+            &h,
+            "create_scene",
+            json!({"name":"S","bank":bank,"steps":[{"values":[]}]}),
+        )["id"]
+            .as_u64()
+            .unwrap();
+        let before = ok(&h, "get_scene", json!({"id":id}));
+        let r = call(
+            &h,
+            "add_effect",
+            &json!({"scene":id,"kind":"ColorFx","fixtures":[],"params":{"color":{"preset":"chase"}}}),
+        );
+        assert!(r.is_err());
+        assert_eq!(ok(&h, "get_scene", json!({"id":id})), before);
+        // the next effect gets ID 1, no gap
+        let fx = ok(
+            &h,
+            "add_effect",
+            json!({"scene":id,"kind":"ColorFx","fixtures":[]}),
+        );
+        assert_eq!(fx["effect_list"][0]["id"], 1);
     }
 
     #[test]
