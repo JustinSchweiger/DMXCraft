@@ -870,6 +870,13 @@ fn customize(ui: &mut Ui, s: &mut Settings, ch: &mut SettingsChanges) {
         ))
         .on_hover_text(t("Off: plain tracks; the label still appears while moving"))
         .changed();
+    ch.save |= ui
+        .add(Toggle::new(
+            &mut s.subgroups_in_live,
+            t("Show subgroups next to the stage plan in LIVE too"),
+        ))
+        .on_hover_text(t("Off: the subgroup list only appears in EDIT and BLIND"))
+        .changed();
 }
 
 /// Startup: what happens when the program starts.

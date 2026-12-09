@@ -6,6 +6,8 @@
 //! mapping. Color wheel and XY pad set live values of the assigned fixtures
 //! (color channels or pan/tilt).
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::mapping::Control;
@@ -75,9 +77,11 @@ impl TouchLayout {
             .pages
             .iter()
             .flat_map(|p| {
-                p.background
-                    .into_iter()
-                    .chain(p.items.iter().filter_map(|i| i.image))
+                p.background.into_iter().chain(
+                    p.items
+                        .iter()
+                        .flat_map(|i| i.image.into_iter().chain(i.on.image)),
+                )
             })
             .collect();
         self.images.retain(|i| used.contains(&i.id));
@@ -297,6 +301,39 @@ pub struct TouchItem {
     pub auto_label: bool,
     /// Fader lying on its side (moves left/right).
     pub horizontal: bool,
+    /// How the image fills the element.
+    pub image_fit: ImageFit,
+    /// Look while a button is on; unset parts are taken from the off look
+    /// (the fields above).
+    pub on: StateLook,
+}
+
+/// How an image fills its element.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageFit {
+    /// Covers the whole element, cropped.
+    #[default]
+    Fill,
+    /// Whole image visible, centered.
+    Fit,
+}
+
+/// Look of a button in one state. `None` = as in the off state.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StateLook {
+    pub label: Option<String>,
+    pub color: Option<[u8; 3]>,
+    pub text_color: Option<[u8; 3]>,
+    pub text_size: Option<f32>,
+    pub image: Option<u32>,
+}
+
+impl StateLook {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 fn auto_label_default() -> bool {
@@ -360,15 +397,18 @@ pub enum ButtonStyle {
     Led,
     /// Round button.
     Round,
+    /// Only the look of the state (color, image, text), no frame or marks.
+    Image,
 }
 
 impl ButtonStyle {
-    pub const ALL: [ButtonStyle; 5] = [
+    pub const ALL: [ButtonStyle; 6] = [
         ButtonStyle::Normal,
         ButtonStyle::Outline,
         ButtonStyle::Switch,
         ButtonStyle::Led,
         ButtonStyle::Round,
+        ButtonStyle::Image,
     ];
 }
 
@@ -402,12 +442,74 @@ impl TouchItem {
             long_press: false,
             auto_label: false,
             horizontal: false,
+            image_fit: ImageFit::Fill,
+            on: StateLook::default(),
         }
+    }
+
+    /// The element as it looks in a state: when `on`, the parts of the on
+    /// look replace those of the off look.
+    pub fn in_state(&self, on: bool) -> Cow<'_, TouchItem> {
+        if !on || self.kind != TouchKind::Button || self.on.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let mut i = self.clone();
+        let o = &self.on;
+        if let Some(l) = &o.label {
+            i.label = l.clone();
+            i.auto_label = false;
+            i.icon = None;
+        }
+        i.color = o.color.or(i.color);
+        i.text_color = o.text_color.or(i.text_color);
+        i.text_size = o.text_size.unwrap_or(i.text_size);
+        i.image = o.image.or(i.image);
+        Cow::Owned(i)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn on_look_falls_back_to_off_look() {
+        let mut b = TouchItem::new(TouchKind::Button);
+        b.label = "PLAY".into();
+        b.color = Some([1, 2, 3]);
+        b.image = Some(7);
+        // no on look: the same element
+        assert!(matches!(b.in_state(true), Cow::Borrowed(_)));
+        b.on.label = Some("STOP".into());
+        b.on.image = Some(8);
+        let on = b.in_state(true);
+        assert_eq!(on.label, "STOP");
+        assert_eq!(on.image, Some(8));
+        assert_eq!(on.color, Some([1, 2, 3]));
+        assert_eq!(b.in_state(false).label, "PLAY");
+        // other kinds have no states
+        b.kind = TouchKind::Label;
+        assert_eq!(b.in_state(true).label, "PLAY");
+    }
+
+    #[test]
+    fn prune_keeps_on_images_and_old_items_load() {
+        let mut t = TouchLayout::default();
+        let page = t.add_page("A");
+        let off = t.add_image("off", vec![1]);
+        let on = t.add_image("on", vec![2]);
+        let _unused = t.add_image("x", vec![3]);
+        let mut b = TouchItem::new(TouchKind::Button);
+        b.image = Some(off);
+        b.on.image = Some(on);
+        t.add_item(page, b);
+        t.prune_images();
+        assert_eq!(t.images.iter().map(|i| i.id).collect::<Vec<_>>(), vec![off, on]);
+        let old: TouchItem = serde_json::from_str(r#"{"kind":"button","label":"A"}"#).unwrap();
+        assert!(old.on.is_empty());
+        assert_eq!(old.image_fit, ImageFit::Fill);
+    }
+
     #[test]
     fn label_tokens_split_icons_and_text() {
         use super::LabelPart::{Icon, Text};

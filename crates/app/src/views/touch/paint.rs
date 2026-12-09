@@ -174,14 +174,26 @@ pub(crate) fn text_on(bg: Color32) -> Color32 {
     }
 }
 
+/// Is a button on (its target active)?
+pub(crate) fn button_on(
+    e: &Engine,
+    st: &AppState,
+    states: &HashMap<u64, bool>,
+    item: &TouchItem,
+) -> bool {
+    item.kind == TouchKind::Button
+        && mapping_of(item).is_some_and(|m| crate::mapping::is_on(e, st, states, &m))
+}
+
 /// Draw an element. `value`: fader/knob 0–1; `hot`: pressed or under the
-/// pointer.
+/// pointer; `on`: the button is on ([`button_on`]). `item` is already in the
+/// look of its state ([`TouchItem::in_state`]), `tex` its image.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_item(
     p: &egui::Painter,
     e: &Engine,
     st: &AppState,
-    states: &HashMap<u64, bool>,
+    on: bool,
     item: &TouchItem,
     rect: Rect,
     value: f32,
@@ -208,8 +220,7 @@ pub(crate) fn paint_item(
     let accent = base.unwrap_or(theme::accent());
     match item.kind {
         TouchKind::Label | TouchKind::Button => {
-            let on = item.kind == TouchKind::Button
-                && mapping_of(item).is_some_and(|m| crate::mapping::is_on(e, st, states, &m));
+            let on = item.kind == TouchKind::Button && on;
             let style = if item.kind == TouchKind::Button {
                 item.style
             } else {
@@ -224,7 +235,7 @@ pub(crate) fn paint_item(
                     }
                 }
                 (_, Some(b)) => b,
-                (TouchKind::Button, None) => theme::raised(),
+                (TouchKind::Button, None) if style != ButtonStyle::Image => theme::raised(),
                 _ => Color32::TRANSPARENT,
             };
             let fill = if hot && fill != Color32::TRANSPARENT {
@@ -253,9 +264,15 @@ pub(crate) fn paint_item(
                 p.rect_filled(shape, radius, theme::raised());
             }
             if let Some(tex) = tex {
-                paint_cover(p, rect.shrink(1.0), tex, if hot { 0.7 } else { 1.0 });
+                let alpha = if hot { 0.7 } else { 1.0 };
+                match item.image_fit {
+                    ImageFit::Fill => paint_cover(p, shape.shrink(1.0), tex, alpha),
+                    ImageFit::Fit => paint_contain(p, shape.shrink(1.0), tex, alpha),
+                }
             }
-            if item.kind == TouchKind::Button && style != ButtonStyle::Normal {
+            if style == ButtonStyle::Image {
+                // only the look of the state
+            } else if item.kind == TouchKind::Button && style != ButtonStyle::Normal {
                 paint_style(p, item, shape, radius, style, on, accent);
             } else if item.kind == TouchKind::Button {
                 p.rect_stroke(
@@ -584,7 +601,7 @@ pub(crate) fn paint_style(
     accent: Color32,
 ) {
     match style {
-        ButtonStyle::Normal => {}
+        ButtonStyle::Normal | ButtonStyle::Image => {}
         ButtonStyle::Outline => {
             p.rect_stroke(shape, radius, Stroke::new(2.0, accent), StrokeKind::Inside);
         }
@@ -657,6 +674,24 @@ pub(crate) fn led_color(item: &TouchItem, accent: Color32) -> Color32 {
     } else {
         accent
     }
+}
+
+/// Draw the whole image, centered in the area.
+pub(crate) fn paint_contain(
+    p: &egui::Painter,
+    rect: Rect,
+    tex: &egui::TextureHandle,
+    alpha: f32,
+) {
+    let [w, h] = tex.size();
+    let (iw, ih) = (w as f32, h as f32);
+    if iw <= 0.0 || ih <= 0.0 {
+        return;
+    }
+    let s = (rect.width() / iw).min(rect.height() / ih);
+    let r = Rect::from_center_size(rect.center(), vec2(iw * s, ih * s));
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    p.image(tex.id(), r, uv, Color32::WHITE.gamma_multiply(alpha));
 }
 
 /// Draw an image filling the area (cropped).

@@ -134,6 +134,10 @@ pub struct AppState {
     pub props_hidden: bool,
     /// Programmer hidden (CONTROL).
     pub programmer_hidden: bool,
+    /// Subgroup sidebar of the stage plan collapsed.
+    pub subgroups_hidden: bool,
+    /// Subgroup sidebar also in LIVE (setting).
+    pub subgroups_in_live: bool,
     /// Value ranges on the fader tracks (setting).
     pub fader_ranges: bool,
     /// Quality of the 3D visualizer (setting).
@@ -275,6 +279,8 @@ impl AppState {
             wrap_scenes: false,
             props_hidden: false,
             programmer_hidden: false,
+            subgroups_hidden: false,
+            subgroups_in_live: false,
             fader_ranges: true,
             viz_quality: crate::viz::Quality::default(),
             viz_window: false,

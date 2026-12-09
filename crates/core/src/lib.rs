@@ -36,5 +36,5 @@ pub use fixture::{ChannelDef, ChannelKind, ChannelRange, FixtureType, RangeEffec
 pub use show::{
     BankScope, ChannelRef, ChannelValue, Effect, EffectKind, Fixture, FixtureId, FixtureLimits,
     Group, GroupId, LoopMode, PatchError, PlanShape, Scene, SceneId, SceneKind, SceneSettings,
-    Show, ShowError, Step, Zone, ZoneId, MAX_UNIVERSES, PLAN_SIZE_RANGE,
+    Show, ShowError, Step, SubGroup, SubGroupId, Zone, ZoneId, MAX_UNIVERSES, PLAN_SIZE_RANGE,
 };

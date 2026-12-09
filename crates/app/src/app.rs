@@ -181,6 +181,7 @@ impl DmxCraftApp {
         }
         state.props_hidden = settings.hide_scene_props;
         state.programmer_hidden = settings.hide_programmer;
+        state.subgroups_hidden = settings.hide_subgroups;
         if settings.start_touch {
             state.mode = Mode::Touch;
         }
@@ -1242,6 +1243,7 @@ impl eframe::App for DmxCraftApp {
             let mut e = Self::lock(&engine);
             self.state.wrap_scenes = self.settings.wrap_scenes;
             self.state.fader_ranges = self.settings.fader_ranges;
+            self.state.subgroups_in_live = self.settings.subgroups_in_live;
             self.state.viz_quality = crate::viz::Quality::from_key(self.settings.viz_quality);
             let mut cx = ViewCtx {
                 engine: &mut e,
@@ -1492,14 +1494,18 @@ impl eframe::App for DmxCraftApp {
         self.viz.flush(rs.as_ref());
         self.state.viewport_busy = false;
         // remember hidden panels
-        if (self.state.props_hidden, self.state.programmer_hidden)
-            != (
-                self.settings.hide_scene_props,
-                self.settings.hide_programmer,
-            )
-        {
+        if (
+            self.state.props_hidden,
+            self.state.programmer_hidden,
+            self.state.subgroups_hidden,
+        ) != (
+            self.settings.hide_scene_props,
+            self.settings.hide_programmer,
+            self.settings.hide_subgroups,
+        ) {
             self.settings.hide_scene_props = self.state.props_hidden;
             self.settings.hide_programmer = self.state.programmer_hidden;
+            self.settings.hide_subgroups = self.state.subgroups_hidden;
             self.save_settings();
         }
         // Requests of the AI assistant to the visualizer (camera, image)

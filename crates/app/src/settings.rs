@@ -47,6 +47,12 @@ pub struct Settings {
     /// Programmer hidden (only a narrow bar is shown).
     #[serde(default)]
     pub hide_programmer: bool,
+    /// Subgroup sidebar of the stage plan collapsed.
+    #[serde(default)]
+    pub hide_subgroups: bool,
+    /// Subgroup sidebar also in LIVE (otherwise only in EDIT).
+    #[serde(default)]
+    pub subgroups_in_live: bool,
     /// Lock dialog: also lock playback (last choice).
     #[serde(default)]
     pub lock_playback: bool,
@@ -122,6 +128,8 @@ impl Default for Settings {
             wrap_scenes: false,
             hide_scene_props: false,
             hide_programmer: false,
+            hide_subgroups: false,
+            subgroups_in_live: false,
             lock_playback: false,
             fader_ranges: true,
             mcp_enabled: false,

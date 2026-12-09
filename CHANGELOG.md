@@ -12,6 +12,7 @@ The release page and the update dialog in the app show these notes.
 
 - OSC output: DMXCraft can send its state back to controllers such as TouchOSC or Companion (running scenes, blackout, master, shown bank, tempo), so their buttons and faders follow it. Switch it on under Edit, Settings, Sync and enter where to send.
 - OSC input: /dmxcraft/refresh sends the full state to the OSC output again.
+- Stage plan: subgroups in a sidebar on the right. Select fixtures and click + to save them as a subgroup of the last clicked group, double-click to rename, click to select its fixtures again. The sidebar shows in EDIT and BLIND, can be collapsed, and a setting under Display shows it in LIVE too.
 
 ### Fixed
 - Stage plan: the outline of a selected fixture stays on top when fixtures overlap.

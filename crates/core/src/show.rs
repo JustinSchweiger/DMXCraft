@@ -34,6 +34,7 @@ id_type!(FixtureId);
 id_type!(SceneId);
 id_type!(ZoneId);
 id_type!(GroupId);
+id_type!(SubGroupId);
 
 /// A patched fixture.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -715,6 +716,17 @@ pub struct Group {
     pub fixtures: Vec<FixtureId>,
 }
 
+/// A named part of a group (e.g. “Odd”, “Left”), listed next to the stage
+/// plan while its group is open. `group: None` belongs to “All”.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubGroup {
+    pub id: SubGroupId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupId>,
+    pub name: String,
+    pub fixtures: Vec<FixtureId>,
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum PatchError {
     #[error("Unknown fixture type “{0}”")]
@@ -756,6 +768,9 @@ pub struct Show {
     pub scenes: Vec<Scene>,
     #[serde(default)]
     pub groups: Vec<Group>,
+    /// Subgroups of the groups (stage plan sidebar).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subgroups: Vec<SubGroup>,
     /// Venue for the 3D visualizer.
     #[serde(default)]
     pub venue: crate::venue::Venue,
@@ -799,6 +814,7 @@ impl Show {
             zones: Vec::new(),
             scenes: Vec::new(),
             groups: Vec::new(),
+            subgroups: Vec::new(),
             venue: crate::venue::Venue::default(),
             mappings: Default::default(),
             touch: Default::default(),
@@ -1070,6 +1086,9 @@ impl Show {
     /// Removes groups, tracker and scene references to a fixture.
     pub(crate) fn forget_fixture(&mut self, id: FixtureId) {
         for g in &mut self.groups {
+            g.fixtures.retain(|f| *f != id);
+        }
+        for g in &mut self.subgroups {
             g.fixtures.retain(|f| *f != id);
         }
         for t in &mut self.trackers {
@@ -1536,6 +1555,33 @@ impl Show {
 
     pub fn remove_group(&mut self, id: GroupId) {
         self.groups.retain(|g| g.id != id);
+        self.subgroups.retain(|g| g.group != Some(id));
+    }
+
+    /// New subgroup of `group` (`None` = of “All”), at the end of its list.
+    pub fn add_subgroup(
+        &mut self,
+        group: Option<GroupId>,
+        name: impl Into<String>,
+        fixtures: Vec<FixtureId>,
+    ) -> SubGroupId {
+        let id = SubGroupId(self.subgroups.iter().map(|g| g.id.0).max().unwrap_or(0) + 1);
+        self.subgroups.push(SubGroup {
+            id,
+            group,
+            name: name.into(),
+            fixtures,
+        });
+        id
+    }
+
+    pub fn remove_subgroup(&mut self, id: SubGroupId) {
+        self.subgroups.retain(|g| g.id != id);
+    }
+
+    /// The subgroups of `group` (`None` = of “All”) in their order.
+    pub fn subgroups_of(&self, group: Option<GroupId>) -> impl Iterator<Item = &SubGroup> {
+        self.subgroups.iter().filter(move |g| g.group == group)
     }
 
     /// Move scenes without a bank into a bank (the first bank, otherwise a new
@@ -2065,6 +2111,26 @@ mod tests {
             s.groups.iter().find(|x| x.id == g).unwrap().fixtures,
             vec![b]
         );
+    }
+
+    #[test]
+    fn subgroups_follow_fixtures_and_groups() {
+        let mut s = show();
+        let a = s.add_fixture("A", "generic/rgb-3ch", 0, 1).unwrap();
+        let b = s.add_fixture("B", "generic/rgb-3ch", 0, 4).unwrap();
+        let g = s.add_group("All", vec![a, b]);
+        let sub = s.add_subgroup(Some(g), "Left", vec![a, b]);
+        let free = s.add_subgroup(None, "Odd", vec![a]);
+        assert_eq!(s.subgroups_of(Some(g)).count(), 1);
+        s.remove_fixture(a);
+        assert_eq!(s.subgroups[0].fixtures, vec![b]);
+        assert!(s.subgroups[1].fixtures.is_empty());
+        // round trip
+        let back = Show::from_json(&s.to_json().unwrap()).unwrap();
+        assert_eq!(back.subgroups, s.subgroups);
+        s.remove_group(g);
+        assert!(s.subgroups.iter().all(|x| x.id != sub));
+        assert!(s.subgroups.iter().any(|x| x.id == free));
     }
 
     #[test]
