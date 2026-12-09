@@ -390,6 +390,33 @@ impl Show {
             .is_some_and(|l| l.head_of_channel(channel).is_some())
     }
 
+    /// Where a channel of a fixture is set: on the head it belongs to (the
+    /// head's own channel), otherwise on the fixture itself. So the whole
+    /// fixture and its single heads program the same values.
+    pub fn channel_owner(&self, id: FixtureId, channel: u16) -> crate::show::ChannelRef {
+        let own = crate::show::ChannelRef {
+            fixture: id,
+            channel,
+        };
+        let Some(layout) = self.head_layout_of(id) else {
+            return own;
+        };
+        let Some(index) = layout.head_of_channel(channel) else {
+            return own;
+        };
+        let Some(head) = self.heads_of(id).get(index).copied() else {
+            return own;
+        };
+        layout.heads[index]
+            .channels
+            .iter()
+            .position(|c| *c == channel)
+            .map_or(own, |i| crate::show::ChannelRef {
+                fixture: head,
+                channel: i as u16,
+            })
+    }
+
     /// DMX address of a channel of a fixture or head.
     pub fn dmx_address(&self, f: &Fixture, channel: u16) -> Option<u16> {
         let Some(of) = f.head else {
@@ -721,6 +748,18 @@ mod tests {
         // the heads do not occupy addresses of their own
         assert!(s.check_placement("test/bar", 0, 30, None).is_ok());
         assert_eq!(s.address_map(0)[9], Some(id));
+    }
+
+    #[test]
+    fn channels_of_the_fixture_are_set_on_their_head() {
+        let (s, id) = show_with_bar();
+        let heads = s.heads_of(id);
+        // “Red 2” (channel 9) is the red of head 2
+        let ch = s.channel_owner(id, 9);
+        assert_eq!((ch.fixture, ch.channel), (heads[1], 2));
+        // the master dimmer stays with the bar
+        let ch = s.channel_owner(id, 0);
+        assert_eq!((ch.fixture, ch.channel), (id, 0));
     }
 
     #[test]

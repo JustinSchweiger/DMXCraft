@@ -257,14 +257,6 @@ impl StageCanvas<'_> {
             .copied()
             .filter(|(id, _)| heads_hit || self.show.parent_of(*id).is_none())
             .collect();
-        // a fixture together with its heads
-        let with_heads = |id: FixtureId| -> Vec<FixtureId> {
-            let mut v = vec![id];
-            if heads_hit {
-                v.extend(self.show.heads_of(id));
-            }
-            v
-        };
         // Hit within the rotated outline (rotation around the center)
         let hit = |p: Pos2| {
             boxes
@@ -323,17 +315,22 @@ impl StageCanvas<'_> {
                 if !additive {
                     selected.clear();
                 }
-                // a fixture with heads only when the lasso holds all of it
-                // (otherwise just the heads it touches)
+                // a fixture with heads when the lasso holds all of it (then
+                // not its heads), otherwise just the heads it touches
+                let whole: Vec<FixtureId> = boxes
+                    .iter()
+                    .filter(|(id, b)| !self.show.heads_of(*id).is_empty() && l.contains_rect(*b))
+                    .map(|(id, _)| *id)
+                    .collect();
                 selected.extend(
                     boxes
                         .iter()
-                        .filter(|(id, b)| {
-                            if heads_hit && !self.show.heads_of(*id).is_empty() {
-                                l.contains_rect(*b)
-                            } else {
+                        .filter(|(id, b)| match self.show.parent_of(*id) {
+                            Some(parent) => !whole.contains(&parent) && l.intersects(*b),
+                            None if !heads_hit || self.show.heads_of(*id).is_empty() => {
                                 l.intersects(*b)
                             }
+                            None => whole.contains(id),
                         })
                         .map(|(id, _)| *id),
                 );
@@ -358,20 +355,16 @@ impl StageCanvas<'_> {
 
         // ----- Clicking -----
         if resp.clicked() {
-            // the frame of a fixture with heads: the fixture and all heads
-            match resp.interact_pointer_pos().and_then(hit).map(with_heads) {
-                Some(ids) if additive => {
-                    if ids.iter().all(|id| selected.contains(id)) {
-                        for id in &ids {
-                            selected.remove(id);
-                        }
-                    } else {
-                        selected.extend(ids);
+            // a cell selects its head, the frame the whole fixture
+            match resp.interact_pointer_pos().and_then(hit) {
+                Some(id) if additive => {
+                    if !selected.remove(&id) {
+                        selected.insert(id);
                     }
                 }
-                Some(ids) => {
+                Some(id) => {
                     selected.clear();
-                    selected.extend(ids);
+                    selected.insert(id);
                 }
                 None if !additive => selected.clear(),
                 None => {}

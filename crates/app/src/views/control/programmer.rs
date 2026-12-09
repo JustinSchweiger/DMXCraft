@@ -66,7 +66,38 @@ pub struct FaderGroup {
     pub number: u16,
     /// Fixture type ([`dmxcraft_core::FixtureType::key`]).
     pub type_key: String,
+    /// The channels the fader sets. Empty = shown grayed out (a channel of a
+    /// head that is not selected).
     pub channels: Vec<ChannelRef>,
+    /// Channel whose value the fader shows.
+    pub preview: ChannelRef,
+}
+
+impl FaderGroup {
+    fn new(name: String, kind: ChannelKind, number: u16, type_key: &str, ch: ChannelRef) -> Self {
+        Self {
+            name,
+            kind,
+            number,
+            type_key: type_key.to_string(),
+            channels: Vec::new(),
+            preview: ch,
+        }
+    }
+
+    /// Takes a channel over: set by the fader (`active`) or only shown.
+    fn add(&mut self, ch: ChannelRef, active: bool) {
+        if active && !self.channels.contains(&ch) {
+            if self.channels.is_empty() {
+                self.preview = ch;
+            }
+            self.channels.push(ch);
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        !self.channels.is_empty()
+    }
 }
 
 /// Faders of a fixture type together with the names of the selected
@@ -78,59 +109,71 @@ struct FixtureBlock<'a> {
     faders: Vec<&'a FaderGroup>,
 }
 
+/// Fixture whose channels a selected fixture shows: a head shows all
+/// channels of its fixture.
+fn shown_fixture<'a>(
+    show: &'a dmxcraft_core::Show,
+    f: &'a dmxcraft_core::Fixture,
+) -> &'a dmxcraft_core::Fixture {
+    f.head.and_then(|of| show.fixture(of.parent)).unwrap_or(f)
+}
+
 pub fn fader_groups(e: &Engine, st: &AppState) -> Vec<FaderGroup> {
+    let show = e.show();
     let mut groups: Vec<FaderGroup> = Vec::new();
+    let mut take = |name: &str, kind: ChannelKind, number: u16, key: &str, ch, active| match groups
+        .iter_mut()
+        .find(|g| g.type_key == key && g.number == number)
+    {
+        Some(g) => g.add(ch, active),
+        None => {
+            let mut g = FaderGroup::new(name.to_string(), kind, number, key, ch);
+            g.add(ch, active);
+            groups.push(g);
+        }
+    };
     for fid in &st.selected {
-        let Some(f) = e.show().fixture(*fid) else {
+        let Some(sel) = show.fixture(*fid) else {
             continue;
         };
-        let Some(ty) = e.show().type_of(f) else {
+        // Fixtures with several heads always show all their channels: the
+        // whole fixture sets all of them, a single head only its own (the
+        // others are grayed out). Channels of a head are set on the head.
+        let f = shown_fixture(show, sel);
+        let Some(ty) = show.type_of(f) else {
             continue;
         };
-        // Fixtures with several heads: the channels of the heads are set on
-        // the heads, the fixture keeps the rest (master dimmer, strobe …)
-        let own = |i: usize| !e.show().is_head_channel(f.id, i as u16);
+        let head = sel.head.map(|_| sel.id);
         // Color fixtures without their own dimmer: virtual dimmer (scales the
-        // colors)
+        // colors) – of the fixture, or of each head that needs one
+        let mut virtual_dimmers: Vec<ChannelRef> = Vec::new();
         let own_colors = ty
             .channels
             .iter()
             .enumerate()
-            .any(|(i, c)| c.kind.is_color_intensity() && own(i));
-        if ty.needs_virtual_dimmer() && own_colors {
-            let ch = ChannelRef::virtual_dimmer(f.id);
-            match groups
-                .iter_mut()
-                .find(|g| g.type_key == f.type_key && g.number == 0)
-            {
-                Some(g) => g.channels.push(ch),
-                None => groups.push(FaderGroup {
-                    name: t("Dimmer (virtual)").to_string(),
-                    kind: ChannelKind::Dimmer,
-                    number: 0,
-                    type_key: f.type_key.clone(),
-                    channels: vec![ch],
-                }),
-            }
+            .any(|(i, c)| c.kind.is_color_intensity() && !show.is_head_channel(f.id, i as u16));
+        if ty.needs_virtual_dimmer() && own_colors && head.is_none() {
+            virtual_dimmers.push(ChannelRef::virtual_dimmer(f.id));
         }
-        for (i, def) in ty.channels.iter().enumerate().filter(|(i, _)| own(*i)) {
-            let ch = ChannelRef {
-                fixture: f.id,
-                channel: i as u16,
-            };
-            match groups
-                .iter_mut()
-                .find(|g| g.type_key == f.type_key && g.number == i as u16 + 1)
-            {
-                Some(g) => g.channels.push(ch),
-                None => groups.push(FaderGroup {
-                    name: def.name.clone(),
-                    kind: def.kind,
-                    number: i as u16 + 1,
-                    type_key: f.type_key.clone(),
-                    channels: vec![ch],
-                }),
-            }
+        let heads = match head {
+            Some(h) => vec![h],
+            None => show.heads_of(f.id),
+        };
+        virtual_dimmers.extend(heads.into_iter().filter_map(|h| show.virtual_dimmer(h)));
+        for ch in virtual_dimmers {
+            take(
+                t("Dimmer (virtual)"),
+                ChannelKind::Dimmer,
+                0,
+                &f.type_key,
+                ch,
+                true,
+            );
+        }
+        for (i, def) in ty.channels.iter().enumerate() {
+            let ch = show.channel_owner(f.id, i as u16);
+            let active = head.is_none_or(|h| ch.fixture == h);
+            take(&def.name, def.kind, i as u16 + 1, &f.type_key, ch, active);
         }
     }
     groups
@@ -301,6 +344,9 @@ fn merge_groups(groups: &[FaderGroup], cat: Category) -> Vec<FaderGroup> {
             .find(|o| o.kind == g.kind && (!by_name || o.name == g.name))
         {
             Some(o) => {
+                if o.channels.is_empty() {
+                    o.preview = g.preview;
+                }
                 o.channels.extend(g.channels.iter().copied());
                 if o.type_key != g.type_key {
                     o.type_key.clear();
@@ -312,6 +358,7 @@ fn merge_groups(groups: &[FaderGroup], cat: Category) -> Vec<FaderGroup> {
                 number: out.len() as u16 + 1,
                 type_key: g.type_key.clone(),
                 channels: g.channels.clone(),
+                preview: g.preview,
             }),
         }
     }
@@ -353,6 +400,7 @@ fn merged_or(v: &[&FaderGroup]) -> Vec<FaderGroup> {
             number: g.number,
             type_key: g.type_key.clone(),
             channels: g.channels.clone(),
+            preview: g.preview,
         })
         .collect()
 }
@@ -364,9 +412,11 @@ fn fixture_blocks<'a>(
     faders: &[&'a FaderGroup],
 ) -> Vec<FixtureBlock<'a>> {
     let mut blocks: Vec<(String, FixtureBlock<'a>)> = Vec::new();
-    for f in st.selected.iter().filter_map(|id| e.show().fixture(*id)) {
+    for sel in st.selected.iter().filter_map(|id| e.show().fixture(*id)) {
+        // heads appear in the block of their fixture's type
+        let f = shown_fixture(e.show(), sel);
         match blocks.iter_mut().find(|(k, _)| *k == f.type_key) {
-            Some((_, b)) => b.names.push(f.name.clone()),
+            Some((_, b)) => b.names.push(sel.name.clone()),
             None => blocks.push((
                 f.type_key.clone(),
                 FixtureBlock {
@@ -374,7 +424,7 @@ fn fixture_blocks<'a>(
                         || f.type_key.clone(),
                         |t| format!("{} {}", t.manufacturer, t.model).trim().to_string(),
                     ),
-                    names: vec![f.name.clone()],
+                    names: vec![sel.name.clone()],
                     faders: faders
                         .iter()
                         .copied()
@@ -451,7 +501,7 @@ fn fader(
     dot: Color32,
     width: f32,
 ) {
-    let first = grp.channels[0];
+    let first = grp.preview;
     let active = layer.map(e).contains_key(&first);
     // unstored channels sit at 0, the virtual dimmer at full
     let value = layer
@@ -480,7 +530,16 @@ fn fader(
         .width(width)
         .hint(grp.name.clone())
         .fx(assigned);
-    let shown = ui.scope(|ui| fader.show(ui));
+    // a channel of a head that is not selected: shown, but grayed out
+    let shown = ui.scope(|ui| {
+        if !grp.active() {
+            ui.disable();
+        }
+        fader.show(ui)
+    });
+    if !grp.active() {
+        return;
+    }
     let ev = shown.inner;
     let key = format!("programmer/fader/{:?}/{}", grp.kind, grp.number);
     if let Some(v) = crate::mapping::fader_channels(
@@ -615,9 +674,9 @@ fn color_bar(
         return;
     };
     let mut rgb = [
-        current(e, layer, r.channels[0], frame),
-        current(e, layer, g.channels[0], frame),
-        current(e, layer, b.channels[0], frame),
+        current(e, layer, r.preview, frame),
+        current(e, layer, g.preview, frame),
+        current(e, layer, b.preview, frame),
     ];
     let mut changed = false;
     let row = ui.horizontal(|ui| {
@@ -689,8 +748,8 @@ fn xy_pad(
     }
     let fixtures = fixtures_of(&pan.or(tilt).map(|g| g.channels.clone()).unwrap_or_default());
     let pad = XyPad {
-        x: pan.map_or(128, |g| current(e, layer, g.channels[0], frame)),
-        y: tilt.map_or(128, |g| current(e, layer, g.channels[0], frame)),
+        x: pan.map_or(128, |g| current(e, layer, g.preview, frame)),
+        y: tilt.map_or(128, |g| current(e, layer, g.preview, frame)),
         size: (height - 8.0).clamp(120.0, 260.0),
     };
     let shown = ui.scope(|ui| pad.show(ui));

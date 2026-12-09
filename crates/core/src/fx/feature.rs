@@ -79,10 +79,8 @@ pub fn apply_levels(
                 if c.kind != feat.kind {
                     continue;
                 }
-                let ch = ChannelRef {
-                    fixture: b.fixture,
-                    channel: i as u16,
-                };
+                // a channel of a head is set on the head (as the programmer does)
+                let ch = show.channel_owner(b.fixture, i as u16);
                 let v = if relative {
                     let base = f32::from(out.get(&ch).copied().unwrap_or(c.default));
                     base + (level - 0.5) * (hi - lo)
