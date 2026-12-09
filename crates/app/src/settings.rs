@@ -88,6 +88,10 @@ pub struct Settings {
     /// OSC input (UDP, `/dmxcraft/...` commands).
     pub osc_enabled: bool,
     pub osc_port: u16,
+    /// OSC output: send the state (scenes, blackout, master …) as feedback …
+    pub osc_feedback: bool,
+    /// … to these `host:port` targets (commas or spaces between them).
+    pub osc_feedback_targets: String,
     /// Scenes and effects follow an external tempo (Ableton Link, OSC).
     pub tempo_sync: bool,
     /// Tempo at which scenes run as programmed.
@@ -136,6 +140,8 @@ impl Default for Settings {
             midi_devices: Vec::new(),
             osc_enabled: false,
             osc_port: crate::sync::DEFAULT_OSC_PORT,
+            osc_feedback: false,
+            osc_feedback_targets: String::new(),
             tempo_sync: false,
             tempo_reference_bpm: 120.0,
             timecode_mtc: false,

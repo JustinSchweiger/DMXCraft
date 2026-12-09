@@ -2,6 +2,7 @@
 //!
 //! * OSC input – fixed `/dmxcraft/...` commands (scenes, blackout, master,
 //!   banks, tempo), e.g. from TimecodeLink, Companion or TouchOSC.
+//! * OSC output – the same state sent back as feedback ([`feedback`]).
 //! * Tempo – Ableton Link (listening) or `/dmxcraft/tempo`; scenes and
 //!   effects run at external BPM ÷ reference BPM.
 //! * Timecode – MIDI Timecode (all MIDI inputs) and Art-Net timecode;
@@ -12,6 +13,7 @@
 //! minimized); OSC commands go through the app frame because they touch
 //! the interface state (banks, lock).
 
+pub mod feedback;
 pub mod link;
 pub mod osc;
 
@@ -29,6 +31,7 @@ use eframe::egui;
 
 use crate::settings::Settings;
 use crate::state::AppState;
+use feedback::{FeedbackConfig, FeedbackStatus};
 use osc::{Command, Target};
 
 /// Default UDP port for OSC input.
@@ -81,6 +84,10 @@ struct Shared {
     mtc: AtomicBool,
     /// Scenes currently driven by timecode (for the interface).
     driven: Mutex<Vec<SceneId>>,
+    /// OSC output: settings, state, and a request to send everything again.
+    feedback: Mutex<FeedbackConfig>,
+    feedback_status: Mutex<FeedbackStatus>,
+    feedback_refresh: AtomicBool,
 }
 
 static SHARED: LazyLock<Shared> = LazyLock::new(Shared::default);
@@ -284,6 +291,21 @@ impl Sync {
             locked: st.playback_locked(),
         };
         SHARED.mtc.store(s.timecode_mtc, Ordering::Relaxed);
+        let bank = st
+            .shown_bank
+            .and_then(|id| e.show().zones.iter().find(|z| z.id == id))
+            .map_or_else(|| "all".to_string(), |z| z.name.clone());
+        let fb = FeedbackConfig {
+            enabled: s.osc_feedback,
+            targets: s.osc_feedback_targets.clone(),
+            bank,
+        };
+        {
+            let mut cur = lock(&SHARED.feedback);
+            if *cur != fb {
+                *cur = fb;
+            }
+        }
         let retry = std::mem::take(&mut self.retry);
         self.reconcile_osc(s, retry);
         self.reconcile_artnet(s.timecode_artnet, retry);
@@ -325,6 +347,8 @@ impl Sync {
                     if let Some(c) = osc::command(&m) {
                         if let Command::Tempo(bpm) = c {
                             set_osc_tempo(bpm);
+                        } else if c == Command::Refresh {
+                            SHARED.feedback_refresh.store(true, Ordering::Relaxed);
                         } else {
                             let _ = tx.send(c);
                             any = true;
@@ -417,6 +441,11 @@ impl Sync {
     }
 }
 
+/// State of the OSC output (for the settings).
+pub fn feedback_status() -> FeedbackStatus {
+    feedback::status()
+}
+
 fn set_osc_tempo(bpm: f32) {
     lock(&SHARED.tempo).last = Some((f64::from(bpm), TempoSource::Osc));
 }
@@ -463,6 +492,7 @@ fn run(c: Command, e: &mut Engine, st: &mut AppState) {
         Command::Master(v) => e.set_master(v),
         Command::StopAll => e.release_all(),
         Command::Tempo(bpm) => set_osc_tempo(bpm),
+        Command::Refresh => SHARED.feedback_refresh.store(true, Ordering::Relaxed),
         Command::Bank(None) => st.request_bank = Some(None),
         Command::Bank(Some(t)) => {
             if let Some(z) = e.show().zones.iter().find(|z| t.matches(z.id.0, &z.name)) {
@@ -559,7 +589,7 @@ mod tests {
         sync.reconcile_osc(&s, false);
         assert_eq!(sync.osc_status, ListenStatus::Listening(port));
         let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let msg = osc::tests::encode("/dmxcraft/scene/go", &[osc::OscArg::Str("Drop".into())]);
+        let msg = osc::encode("/dmxcraft/scene/go", &[osc::OscArg::Str("Drop".into())]);
         let mut got = None;
         assert!(wait_for(|| {
             let _ = tx.send_to(&msg, ("127.0.0.1", port));

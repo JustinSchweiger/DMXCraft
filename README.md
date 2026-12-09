@@ -42,7 +42,7 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 | 🧩 **Fixture library** | 2,400+ fixtures from the Open Fixture Library and QLC+, plus your own in the Profile Builder |
 | 🔁 **Patch** | Replace a fixture with another model or mode and keep its programming (values are carried over by function); export the patch list as a PDF, as a designed sheet or a plain table |
 | 🎹 **Control** | Keyboard, MIDI and a freely designed touch surface, also as a touch remote on a phone or tablet |
-| ⏱️ **Sync** | OSC input (e.g. from DJ software), tempo from Ableton Link, SUPER SCENES that chase MIDI or Art-Net timecode |
+| ⏱️ **Sync** | OSC input (e.g. from DJ software) and feedback output to controllers, tempo from Ableton Link, SUPER SCENES that chase MIDI or Art-Net timecode |
 | 📺 **OBS** | Play videos from SUPER SCENES in an OBS browser source in sync with sound and light, and switch OBS scenes or show and hide sources with blocks picked from the scenes and sources your OBS has |
 | 🤖 **AI assistant** | Built-in MCP server: let an AI assistant patch fixtures and program scenes |
 | 🔌 **Output** | As many universes as your patch needs, over USB-DMX (Open DMX / FTDI, Enttec DMX USB Pro and compatibles, Velleman VM116, uDMX), Art-Net or sACN, or simulation |

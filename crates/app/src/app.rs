@@ -159,6 +159,7 @@ impl DmxCraftApp {
         );
         let engine = Arc::new(Mutex::new(engine));
         crate::sync::start_chaser(engine.clone());
+        crate::sync::feedback::start(engine.clone());
         let output_kind = settings.output_kind();
         let runtime = Runtime::start(
             engine.clone(),

@@ -8,6 +8,7 @@ video player, Bitfocus Companion or TouchOSC. Everything is switched on under
 | What | Transport | Use |
 |---|---|---|
 | OSC input | UDP, port 8000 (adjustable) | trigger scenes, blackout, master, banks, tempo |
+| OSC output | UDP, to one or more `host:port` | feedback: controller buttons and faders follow DMXCraft |
 | Tempo | Ableton Link (listening) or OSC | chases and effects follow the DJ's BPM |
 | Timecode | MIDI Timecode (MTC) or Art-Net timecode | SUPER SCENES play in sync with a song |
 
@@ -37,6 +38,35 @@ Buttons usually send 1 on press and 0 on release. A trailing **0** on
 `go`, `stop`, `toggle`, `stopall` and `bank/next|prev` is taken as the
 release and ignored, so one press does one thing. Bundles are supported.
 While DMXCraft is locked including playback, OSC commands are ignored.
+
+A `/dmxcraft/refresh` (or `/dmxcraft/feedback`) makes the OSC output send
+the full state again, for a controller that was started after DMXCraft.
+
+## OSC output (feedback)
+
+Turn on “Send feedback to controllers” and enter where to send, as
+`host:port`, e.g. `192.168.1.20:9000` for TouchOSC on a tablet (its
+“receive port”). Several targets are separated by commas; a broadcast address
+such as `192.168.1.255:9000` reaches all devices in the network.
+
+DMXCraft sends only changes (checked 25 times a second), and the full state
+when the output is switched on, the targets change or `/dmxcraft/refresh`
+arrives. Values are floats unless noted.
+
+| Address | Arguments | When |
+|---|---|---|
+| `/dmxcraft/scene/<number>/active` | 1 / 0 | a scene starts or stops |
+| `/dmxcraft/scene/<name>/active` | 1 / 0 | the same, by name (not for names that are a number or contain `/`) |
+| `/dmxcraft/scene/active` | ID (int), name (string), 1 / 0 (int) | the same in one message, for Companion and scripts |
+| `/dmxcraft/blackout` | 1 / 0 | blackout changes |
+| `/dmxcraft/master` | 0.0–1.0 | overall brightness changes |
+| `/dmxcraft/bank` | name (string), `all` for all scenes | the bank shown in CONTROL changes |
+| `/dmxcraft/tempo` | BPM | the external tempo changes (only with “Follow external tempo”) |
+
+Blackout, master and bank use the same addresses as the input, so a TouchOSC
+fader on `/dmxcraft/master` both sets and shows the brightness. For a scene
+button, give it a second message on `/dmxcraft/scene/<name>/active` to light
+it while the scene runs.
 
 ### Example: Rekordbox with TimecodeLink
 

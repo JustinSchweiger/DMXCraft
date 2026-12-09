@@ -330,7 +330,31 @@ fn listen_status(ui: &mut Ui, status: &crate::sync::ListenStatus, ch: &mut Setti
     }
 }
 
-/// External control and sync: OSC input, tempo (Ableton Link), timecode.
+/// Status line of the OSC output.
+fn feedback_status(ui: &mut Ui) {
+    use crate::sync::feedback::FeedbackStatus;
+    let (text, color) = match crate::sync::feedback_status() {
+        FeedbackStatus::Off => (t("off").to_string(), theme::text_dim()),
+        FeedbackStatus::Sending(a) => {
+            let to = a
+                .iter()
+                .map(|a| a.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
+            (tr!("sending to {to}", to = to), theme::OK)
+        }
+        FeedbackStatus::NoTarget => (t("no target given").to_string(), theme::WARN),
+        FeedbackStatus::BadTarget(a) => (
+            tr!("Not a valid address (host:port): {a}", a = a),
+            theme::DANGER,
+        ),
+        FeedbackStatus::Error(e) => (tr!("Error: {e}", e = e), theme::DANGER),
+    };
+    ui.label(egui::RichText::new(text).color(color));
+}
+
+/// External control and sync: OSC input and output, tempo (Ableton Link),
+/// timecode.
 fn sync(
     ui: &mut Ui,
     s: &mut Settings,
@@ -363,6 +387,32 @@ fn sync(
     hint(
         ui,
         t("Scenes by name or number: /dmxcraft/scene/go “Name”, /dmxcraft/scene/stop, /dmxcraft/scene/toggle; also /dmxcraft/blackout, /dmxcraft/master 0–1, /dmxcraft/stopall, /dmxcraft/bank, /dmxcraft/tempo BPM. Full list in docs/SYNC.md."),
+    );
+
+    section(ui, t("OSC output"));
+    ch.save |= ui
+        .add(Toggle::new(
+            &mut s.osc_feedback,
+            t("Send feedback to controllers"),
+        ))
+        .changed();
+    ui.add_space(theme::SP_S);
+    form(ui, "settings_osc_out", |f| {
+        f.row(t("Send to"), |ui| {
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut s.osc_feedback_targets)
+                    .hint_text("192.168.1.20:9000")
+                    .desired_width(260.0),
+            );
+            if r.lost_focus() {
+                ch.save = true;
+            }
+        });
+        f.row(t("Status"), feedback_status);
+    });
+    hint(
+        ui,
+        t("Sends changes back so buttons and faders follow DMXCraft: /dmxcraft/scene/<name or number>/active 1/0, /dmxcraft/blackout, /dmxcraft/master, /dmxcraft/bank, /dmxcraft/tempo. Several targets are separated by commas. /dmxcraft/refresh sends everything again."),
     );
 
     section(ui, t("Tempo"));

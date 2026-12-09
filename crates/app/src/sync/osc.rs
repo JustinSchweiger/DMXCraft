@@ -1,5 +1,5 @@
-//! OSC input: decoding of OSC 1.0 packets (messages and bundles) and the
-//! fixed DMXCraft address space (`/dmxcraft/...`, see docs/SYNC.md).
+//! OSC: decoding and encoding of OSC 1.0 packets (messages and bundles) and
+//! the fixed DMXCraft address space (`/dmxcraft/...`, see docs/SYNC.md).
 
 /// Argument of an OSC message.
 #[derive(Clone, Debug, PartialEq)]
@@ -123,6 +123,40 @@ fn take<const N: usize>(buf: &[u8], pos: &mut usize) -> Option<[u8; N]> {
     Some(b)
 }
 
+/// Encode a message (OSC 1.0; floats and ints as 32 bit).
+pub fn encode(addr: &str, args: &[OscArg]) -> Vec<u8> {
+    fn push_str(b: &mut Vec<u8>, s: &str) {
+        b.extend_from_slice(s.as_bytes());
+        b.push(0);
+        while !b.len().is_multiple_of(4) {
+            b.push(0);
+        }
+    }
+    let mut b = Vec::new();
+    push_str(&mut b, addr);
+    let mut tags = String::from(",");
+    for a in args {
+        tags.push(match a {
+            OscArg::Int(_) => 'i',
+            OscArg::Float(_) => 'f',
+            OscArg::Str(_) => 's',
+            OscArg::Bool(true) => 'T',
+            OscArg::Bool(false) => 'F',
+            OscArg::Nil => 'N',
+        });
+    }
+    push_str(&mut b, &tags);
+    for a in args {
+        match a {
+            OscArg::Int(i) => b.extend_from_slice(&(*i as i32).to_be_bytes()),
+            OscArg::Float(f) => b.extend_from_slice(&(*f as f32).to_be_bytes()),
+            OscArg::Str(s) => push_str(&mut b, s),
+            _ => {}
+        }
+    }
+    b
+}
+
 /// Scene or bank by ID or name.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -176,6 +210,8 @@ pub enum Command {
     /// Jump in a running scene: SUPER SCENE to seconds, others to the
     /// fraction × duration.
     Seek(Target, f64),
+    /// Send the full state to the feedback targets again.
+    Refresh,
 }
 
 /// Message → command. Addresses ignore case. A trailing number 0 on
@@ -223,6 +259,7 @@ pub fn command(m: &OscMessage) -> Option<Command> {
         },
         ["bank", "next"] => (!released(0)).then_some(Command::BankStep(1)),
         ["bank", "prev"] | ["bank", "previous"] => (!released(0)).then_some(Command::BankStep(-1)),
+        ["refresh"] | ["feedback"] => Some(Command::Refresh),
         ["seek"] => Some(Command::Seek(Target::of(m.args.first()?)?, num(1)?)),
         _ => None,
     }
@@ -231,40 +268,6 @@ pub fn command(m: &OscMessage) -> Option<Command> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-
-    /// Encode a message (for tests).
-    pub(crate) fn encode(addr: &str, args: &[OscArg]) -> Vec<u8> {
-        fn push_str(b: &mut Vec<u8>, s: &str) {
-            b.extend_from_slice(s.as_bytes());
-            b.push(0);
-            while !b.len().is_multiple_of(4) {
-                b.push(0);
-            }
-        }
-        let mut b = Vec::new();
-        push_str(&mut b, addr);
-        let mut tags = String::from(",");
-        for a in args {
-            tags.push(match a {
-                OscArg::Int(_) => 'i',
-                OscArg::Float(_) => 'f',
-                OscArg::Str(_) => 's',
-                OscArg::Bool(true) => 'T',
-                OscArg::Bool(false) => 'F',
-                OscArg::Nil => 'N',
-            });
-        }
-        push_str(&mut b, &tags);
-        for a in args {
-            match a {
-                OscArg::Int(i) => b.extend_from_slice(&(*i as i32).to_be_bytes()),
-                OscArg::Float(f) => b.extend_from_slice(&(*f as f32).to_be_bytes()),
-                OscArg::Str(s) => push_str(&mut b, s),
-                _ => {}
-            }
-        }
-        b
-    }
 
     fn cmd(addr: &str, args: &[OscArg]) -> Option<Command> {
         let msgs = decode(&encode(addr, args));
