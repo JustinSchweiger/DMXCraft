@@ -319,16 +319,24 @@ impl StageCanvas<'_> {
                 // not its heads), otherwise just the heads it touches
                 let whole: Vec<FixtureId> = boxes
                     .iter()
-                    .filter(|(id, b)| !self.show.heads_of(*id).is_empty() && l.contains_rect(*b))
+                    .filter(|(id, b)| {
+                        !self.show.heads_of(*id).is_empty()
+                            && turned(*b, self.show.plan_rotation(*id))
+                                .iter()
+                                .all(|c| l.contains(*c))
+                    })
                     .map(|(id, _)| *id)
                     .collect();
                 selected.extend(
                     boxes
                         .iter()
                         .filter(|(id, b)| match self.show.parent_of(*id) {
-                            Some(parent) => !whole.contains(&parent) && l.intersects(*b),
+                            Some(parent) => {
+                                !whole.contains(&parent)
+                                    && touches(l, *b, self.show.plan_rotation(*id))
+                            }
                             None if !heads_hit || self.show.heads_of(*id).is_empty() => {
-                                l.intersects(*b)
+                                touches(l, *b, self.show.plan_rotation(*id))
                             }
                             None => whole.contains(id),
                         })
@@ -596,6 +604,46 @@ impl StageCanvas<'_> {
 }
 
 /// Screen rectangle of a fixture at a zoom factor.
+/// Corners of a fixture box turned by its rotation (degrees, clockwise,
+/// around the center) – as it is drawn.
+fn turned(b: Rect, deg: f32) -> [Pos2; 4] {
+    let c = b.center();
+    let (sin, cos) = deg.to_radians().sin_cos();
+    [
+        b.left_top(),
+        b.right_top(),
+        b.right_bottom(),
+        b.left_bottom(),
+    ]
+    .map(|q| {
+        let d = q - c;
+        c + Vec2::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos)
+    })
+}
+
+/// Does the selection box touch the turned fixture box? (Separating axes:
+/// the axes of the selection box and the two edge directions of the turned
+/// box.)
+fn touches(lasso: Rect, b: Rect, deg: f32) -> bool {
+    let q = turned(b, deg);
+    let l = [
+        lasso.left_top(),
+        lasso.right_top(),
+        lasso.right_bottom(),
+        lasso.left_bottom(),
+    ];
+    let axes = [Vec2::X, Vec2::Y, q[1] - q[0], q[3] - q[0]];
+    axes.iter().all(|axis| {
+        let span = |pts: &[Pos2; 4]| {
+            pts.iter()
+                .map(|p| p.to_vec2().dot(*axis))
+                .fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+        };
+        let (a, b) = (span(&q), span(&l));
+        a.0 <= b.1 && b.0 <= a.1
+    })
+}
+
 pub fn fixture_rect(show: &Show, id: FixtureId, center: Pos2, zoom: f32) -> Rect {
     // fixtures with several heads: the grid of heads in a frame
     let cell = |parent: FixtureId| show.head_cell_size(parent) * WORLD * zoom;
@@ -1100,5 +1148,22 @@ pub fn paint_shape_icon(p: &egui::Painter, shape: Option<PlanShape>, r: Rect, co
             ];
             p.add(egui::Shape::convex_polygon(pts, color, stroke));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_box_sees_the_turned_fixture() {
+        // a tall bar turned by 90°: drawn wide and flat
+        let bar = Rect::from_center_size(Pos2::new(100.0, 100.0), Vec2::new(10.0, 80.0));
+        let below = Rect::from_min_max(Pos2::new(60.0, 120.0), Pos2::new(140.0, 160.0));
+        assert!(below.intersects(bar), "the unturned box reaches down");
+        assert!(!touches(below, bar, 90.0), "the turned bar does not");
+        let across = Rect::from_min_max(Pos2::new(130.0, 95.0), Pos2::new(160.0, 105.0));
+        assert!(touches(across, bar, 90.0));
+        assert!(touches(below, bar, 0.0));
     }
 }

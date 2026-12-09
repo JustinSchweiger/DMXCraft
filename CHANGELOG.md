@@ -14,6 +14,7 @@ The release page and the update dialog in the app show these notes.
 - OSC input: /dmxcraft/refresh sends the full state to the OSC output again.
 
 ### Fixed
+- Stage plan: a selection box only picks rotated fixtures it really touches (a bar turned by 90 degrees was picked up along its unturned outline).
 - AI assistant: adding an effect with invalid parameters no longer leaves a half-configured effect in the scene.
 
 ## v1.7.0 - 2026-11-30
