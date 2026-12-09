@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/ui/widgets/stage_canvas.rs": {
-    "mtime": 1796853755.1932654,
-    "seen": 1796853921.4686687,
-    "ast_hash": "6fd658a98cf001b15457baf7da4ce894",
+    "mtime": 1796854352.0506814,
+    "seen": 1796854423.012961,
+    "ast_hash": "eee7b444a0703d8c0588586cac2e8e38",
     "semantic_hash": ""
   },
   "crates/app/src/ui/widgets/swatch.rs": {
@@ -1386,9 +1386,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796853839.342782,
-    "seen": 1796853921.4686687,
-    "ast_hash": "cc221648cb919750d930bca82c5304e5",
+    "mtime": 1796854380.6058705,
+    "seen": 1796854423.013472,
+    "ast_hash": "00b40f0ea2c943143345cbe38a295114",
     "semantic_hash": ""
   },
   "crates/app/src/views/profile_builder/heads.rs": {

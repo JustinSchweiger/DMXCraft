@@ -1,7 +1,7 @@
 # Graph Report - DmxCraft  (2026-12-09)
 
 ## Corpus Check
-- 201 files · ~418,367 words
+- 201 files · ~418,438 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: (none) 5, .ttf 4, .ico 2)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7277ee7a`
+- Built from commit: `40a177b0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1186,7 +1186,7 @@ Nodes (17): section_header(), View, ViewCtx, FixtureSettings, SetupView, StageEd
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `t()` connect `settings_window.rs` to `library_panel.rs`, `dialog.rs`, `core/src/venue.rs`, `programmer.rs`, `Calibrate`, `i18n/mod.rs`, `profile_builder.rs`, `media.rs`, `Theme`, `control/tracking.rs`, `replace_dialog.rs`, `viz/library.rs`, `window.rs`, `Clip`, `measure.rs`, `titlebar.rs`, `app/src/profiles.rs`, `fx_ui.rs`, `advanced.rs`, `audio_trigger_ui.rs`, `missing_audio.rs`, `views/touch.rs`, `outline.rs`, `changelog.rs`, `ProfileBuilder`, `FixtureAction`, `scene_grid.rs`, `.effects_tab`, `.end_frame`, `patch_grid.rs`, `DmxCraftApp`, `stage_editor.rs`, `toolbar.rs`, `plain`, `scene_props.rs`, `props.rs`, `stage.rs`, `control/timeline.rs`, `fader.rs`, `app.rs`, `viz/mod.rs`, `palettes.rs`, `AppState`, `scene_import.rs`, `ScenePropsView`, `fixture_settings.rs`, `text_field`, `ViewCtx`, `textures.rs`, `profile_builder/heads.rs`, `layout.rs`, `views/sound.rs`, `paint_item`, `snap.rs`, `Designed`, `patch_export.rs`, `file_dialog.rs`, `TouchKind`?**
-  _High betweenness centrality (0.112) - this node is a cross-community bridge._
+  _High betweenness centrality (0.115) - this node is a cross-community bridge._
 - **Are the 229 inferred relationships involving `t()` (e.g. with `.apply_menu()` and `.autosave_tick()`) actually correct?**
   _`t()` has 229 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Update`, `Loading`, `Loading` to the rest of the system?**
@@ -1194,8 +1194,8 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `SoundPlayer` be split into smaller, more focused modules?**
   _Cohesion score 0.12380952380952381 - nodes in this community are weakly interconnected._
 - **Why does `Show` connect `show.rs` to `SoundPlayer`, `library_panel.rs`, `import.rs`, `core/src/venue.rs`, `programmer.rs`, `fx.rs`, `app/src/obs.rs`, `media.rs`, `replace_dialog.rs`, `control/tracking.rs`, `ChannelRef`, `show.rs`, `window.rs`, `measure.rs`, `Control`, `rig.rs`, `text_dim`, `tests.rs`, `builtin_fixture_types`, `ofl/src/lib.rs`, `missing_audio.rs`, `views/touch.rs`, `core/src/lib.rs`, `FixtureAction`, `scene_grid.rs`, `Snapshot`, `.end_frame`, `.effects_tab`, `patch_grid.rs`, `ChannelRef`, `DmxCraftApp`, `replace.rs`, `stage_editor.rs`, `replace/tests.rs`, `remote/mod.rs`, `TouchLayout`, `engine.rs`, `tools.rs`, `sync/mod.rs`, `scene_props.rs`, `src/heads.rs`, `OrbitCamera`, `Timeline`, `plan_replace`, `stage_canvas.rs`, `FixtureId`, `feature.rs`, `timeline/tests.rs`, `app.rs`, `motion.rs`, `viz/mod.rs`, `theme.rs`, `autosave.rs`, `AppState`, `timecode.rs`, `scene_import.rs`, `apply`, `collect_values`, `call`, `fixture_settings.rs`, `ViewCtx`, `runtime.rs`, `src/tracking.rs`, `layout.rs`, `paint_item`, `session`, `Placement`, `GroupMember`, `snap.rs`, `patch_export.rs`, `Object`?**
-  _High betweenness centrality (0.098) - this node is a cross-community bridge._
+  _High betweenness centrality (0.097) - this node is a cross-community bridge._
 - **Should `library_panel.rs` be split into smaller, more focused modules?**
   _Cohesion score 0.13636363636363635 - nodes in this community are weakly interconnected._
 - **Why does `Engine` connect `ChannelRef` to `library_panel.rs`, `global.rs`, `programmer.rs`, `Calibrate`, `app/src/obs.rs`, `profile_builder.rs`, `media.rs`, `replace_dialog.rs`, `control/tracking.rs`, `Theme`, `show.rs`, `window.rs`, `Clip`, `Host`, `mcp/src/venue.rs`, `mcp/src/profiles.rs`, `AudioPlayer`, `rig.rs`, `tests.rs`, `builtin_fixture_types`, `advanced.rs`, `audio_trigger_ui.rs`, `views/touch.rs`, `core/src/lib.rs`, `ProfileBuilder`, `mcp.rs`, `FixtureAction`, `scene_grid.rs`, `Snapshot`, `.end_frame`, `ChannelRef`, `replace.rs`, `DmxCraftApp`, `settings_window.rs`, `stage_editor.rs`, `tools.rs`, `remote/mod.rs`, `engine.rs`, `sync/mod.rs`, `Obs`, `scene_props.rs`, `src/heads.rs`, `stage.rs`, `control/timeline.rs`, `.feedback`, `app/src/audio.rs`, `timeline/tests.rs`, `app.rs`, `DmxFrame`, `AppState`, `timecode.rs`, `scene_import.rs`, `apply`, `Layer`, `Shuffle`, `call`, `text_field`, `ViewCtx`, `runtime.rs`, `ChannelKind`, `audio_triggers.rs`, `paint_item`, `show.rs`, `crash.rs`, `feedback.rs`?**
-  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+  _High betweenness centrality (0.090) - this node is a cross-community bridge._

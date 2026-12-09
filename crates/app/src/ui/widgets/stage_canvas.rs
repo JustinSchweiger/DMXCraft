@@ -395,7 +395,21 @@ impl StageCanvas<'_> {
 
         // ----- Drawing -----
         let hovered = resp.hover_pos().and_then(hit);
-        for (id, b) in &all_boxes {
+        // Selected fixtures last, so their outline is never covered by a
+        // neighbour; a fixture with heads moves up as a whole (housing,
+        // then its heads)
+        let mut order = all_boxes.clone();
+        let picked = |id: FixtureId| {
+            let root = self.show.parent_of(id).unwrap_or(id);
+            selected.contains(&root)
+                || self
+                    .show
+                    .heads_of(root)
+                    .iter()
+                    .any(|h| selected.contains(h))
+        };
+        order.sort_by_key(|(id, _)| (picked(*id), self.show.parent_of(*id).is_some()));
+        for (id, b) in &order {
             let split = !self.show.heads_of(*id).is_empty();
             // show the new position while dragging
             // heads move along with their fixture
