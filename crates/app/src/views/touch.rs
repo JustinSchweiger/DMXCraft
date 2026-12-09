@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use dmxcraft_core::mapping::{ButtonMode, Control, Mapping};
-use dmxcraft_core::touch::{ButtonStyle, ImageFit, TouchItem, TouchKind, LONG_PRESS_MS};
+use dmxcraft_core::touch::{ButtonStyle, ImageFit, StateLook, TouchItem, TouchKind, LONG_PRESS_MS};
 use dmxcraft_core::{ChannelKind, ChannelRef, Engine, FixtureId, Show};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, Layout, Mesh, Pos2, Rect, Sense, Shape, Stroke,
@@ -1342,7 +1342,13 @@ impl TouchView {
         let on_tab = states && self.edit_on;
         form(ui, "touch_props", |f| {
             if on_tab {
-                on_look_rows(f, &mut item, sel, &mut pick_img);
+                let off = OffLook {
+                    label: &item.label,
+                    text_size: item.text_size,
+                    text_color: item.text_color,
+                    color: item.color,
+                };
+                on_look_rows(f, off, &mut item.on, ("touch", sel), &mut pick_img);
             } else {
                 f.row(t("Label"), |ui| {
                     ui.add(
@@ -1576,7 +1582,7 @@ fn add_tile(ui: &mut Ui, w: f32, kind: TouchKind, icon: &str, label: &str) -> eg
 
 /// Color swatches (optionally with “none”). Returns `true` if changed.
 /// Text size field (0 = automatic).
-fn text_size_value(v: &mut f32) -> egui::DragValue<'_> {
+pub(crate) fn text_size_value(v: &mut f32) -> egui::DragValue<'_> {
     egui::DragValue::new(v)
         .range(0.0..=96.0)
         .speed(0.5)
@@ -1590,7 +1596,7 @@ fn text_size_value(v: &mut f32) -> egui::DragValue<'_> {
 }
 
 /// Append an icon token to a label.
-fn push_icon(label: &mut String, name: &str) {
+pub(crate) fn push_icon(label: &mut String, name: &str) {
     if !label.is_empty() && !label.ends_with(char::is_whitespace) {
         label.push(' ');
     }
@@ -1598,31 +1604,36 @@ fn push_icon(label: &mut String, name: &str) {
 }
 
 /// Button back to the off look (shown only for parts the on look sets).
-fn like_off(ui: &mut Ui, set: bool) -> bool {
+pub(crate) fn like_off(ui: &mut Ui, set: bool) -> bool {
     set && ui
         .add(IconButton::new(Icon::Reset).flat())
         .on_hover_text(t("Like off"))
         .clicked()
 }
 
-/// Rows of the On look of a button: every part starts as in the off look;
-/// changing it gives the on state its own value.
-fn on_look_rows(
+/// The off look an On look falls back to.
+pub(crate) struct OffLook<'a> {
+    pub label: &'a str,
+    pub text_size: f32,
+    pub text_color: Option<[u8; 3]>,
+    pub color: Option<[u8; 3]>,
+}
+
+/// Rows of the On look (button on, pad playing): every part starts as in
+/// the off look; changing it gives the state its own value. `pick_img` is
+/// set when an image should be loaded.
+pub(crate) fn on_look_rows(
     f: &mut crate::ui::widgets::dialog::Form<'_>,
-    item: &mut TouchItem,
-    sel: u32,
+    off: OffLook<'_>,
+    on: &mut StateLook,
+    id: impl std::hash::Hash,
     pick_img: &mut bool,
 ) {
     const RESET_W: f32 = 28.0;
     f.row(t("Label"), |ui| {
         ui.horizontal(|ui| {
-            let mut l = item.on.label.clone().unwrap_or_else(|| item.label.clone());
-            let w = ui.available_width()
-                - if item.on.label.is_some() {
-                    RESET_W
-                } else {
-                    0.0
-                };
+            let mut l = on.label.clone().unwrap_or_else(|| off.label.to_string());
+            let w = ui.available_width() - if on.label.is_some() { RESET_W } else { 0.0 };
             let r = ui.add(
                 egui::TextEdit::multiline(&mut l)
                     .desired_rows(1)
@@ -1630,64 +1641,64 @@ fn on_look_rows(
                     .hint_text(t("Text – icons as :name:")),
             );
             if r.changed() {
-                item.on.label = Some(l);
+                on.label = Some(l);
             }
-            if like_off(ui, item.on.label.is_some()) {
-                item.on.label = None;
+            if like_off(ui, on.label.is_some()) {
+                on.label = None;
             }
         });
     });
     f.row(t("Text size"), |ui| {
-        let mut v = item.on.text_size.unwrap_or(item.text_size);
+        let mut v = on.text_size.unwrap_or(off.text_size);
         if ui.add(text_size_value(&mut v)).changed() {
-            item.on.text_size = Some(v);
+            on.text_size = Some(v);
         }
-        if like_off(ui, item.on.text_size.is_some()) {
-            item.on.text_size = None;
+        if like_off(ui, on.text_size.is_some()) {
+            on.text_size = None;
         }
     });
     f.row(t("Text colour"), |ui| {
         ui.horizontal(|ui| {
-            let mut c = item.on.text_color.or(item.text_color);
+            let mut c = on.text_color.or(off.text_color);
             if swatch_row(ui, &mut c, false) {
-                item.on.text_color = c;
+                on.text_color = c;
             }
-            if like_off(ui, item.on.text_color.is_some()) {
-                item.on.text_color = None;
+            if like_off(ui, on.text_color.is_some()) {
+                on.text_color = None;
             }
         });
     });
     f.row(t("Color"), |ui| {
         ui.horizontal(|ui| {
-            let mut c = item.on.color.or(item.color);
+            let mut c = on.color.or(off.color);
             if swatch_row(ui, &mut c, false) {
-                item.on.color = c;
+                on.color = c;
             }
-            if like_off(ui, item.on.color.is_some()) {
-                item.on.color = None;
+            if like_off(ui, on.color.is_some()) {
+                on.color = None;
             }
         });
     });
     f.row(t("Icon"), |ui| {
         let mut pick = None;
-        icon_picker(ui, ("touch_icon_on", sel), &mut pick);
+        icon_picker(ui, ("look_icon_on", id), &mut pick);
         if let Some(name) = pick {
-            let mut l = item.on.label.clone().unwrap_or_else(|| item.label.clone());
+            let mut l = on.label.clone().unwrap_or_else(|| off.label.to_string());
             push_icon(&mut l, &name);
-            item.on.label = Some(l);
+            on.label = Some(l);
         }
     });
     f.row(t("Image"), |ui| {
         if ui.button(t("Load …")).clicked() {
             *pick_img = true;
         }
-        if like_off(ui, item.on.image.is_some()) {
-            item.on.image = None;
+        if like_off(ui, on.image.is_some()) {
+            on.image = None;
         }
     });
 }
 
-fn swatch_row(ui: &mut Ui, value: &mut Option<[u8; 3]>, allow_none: bool) -> bool {
+pub(crate) fn swatch_row(ui: &mut Ui, value: &mut Option<[u8; 3]>, allow_none: bool) -> bool {
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
@@ -1781,7 +1792,7 @@ fn swatch_row(ui: &mut Ui, value: &mut Option<[u8; 3]>, allow_none: bool) -> boo
 }
 
 /// Button with the chosen icon; click opens the icon library.
-fn icon_picker(ui: &mut Ui, id: impl std::hash::Hash, icon: &mut Option<String>) {
+pub(crate) fn icon_picker(ui: &mut Ui, id: impl std::hash::Hash, icon: &mut Option<String>) {
     let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 28.0), Sense::click());
     let p = ui.painter();
     p.rect_filled(
@@ -1890,7 +1901,7 @@ fn target_entry(ui: &mut Ui, show: &Show, item: &TouchItem) {
     }
 }
 
-fn pick_image(ctx: &egui::Context) -> Receiver<Option<PathBuf>> {
+pub(crate) fn pick_image(ctx: &egui::Context) -> Receiver<Option<PathBuf>> {
     let (tx, rx) = std::sync::mpsc::channel();
     let ctx = ctx.clone();
     std::thread::spawn(move || {
@@ -1905,7 +1916,7 @@ fn pick_image(ctx: &egui::Context) -> Receiver<Option<PathBuf>> {
 }
 
 /// Read an image and bring it to a sensible size (max. 1600 px).
-fn prepare_image(path: &std::path::Path) -> Result<Vec<u8>, String> {
+pub(crate) fn prepare_image(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
     if img.width().max(img.height()) <= 1600 && bytes.len() < 1_500_000 {

@@ -1,8 +1,13 @@
 //! SOUND tab: two players with waveform and playlist, crossfade and jingle
 //! pads. Playback happens in [`crate::sound::SoundPlayer`].
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+
 use dmxcraft_core::mapping::Control;
-use dmxcraft_core::sound::{SoundBoard, Track};
+use dmxcraft_core::sound::{Pad, SoundBoard, Track};
+use dmxcraft_core::touch::ImageFit;
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke,
     StrokeKind, Ui,
@@ -14,10 +19,18 @@ use crate::i18n::t;
 use crate::sound::{DeckState, SoundPlayer};
 use crate::ui::theme;
 use crate::ui::widgets::color_picker::color_swatches;
+use crate::ui::widgets::dialog::{form, Dialog};
 use crate::ui::widgets::menu::{self, MenuItem};
-use crate::ui::widgets::{Icon, IconButton};
+use crate::ui::widgets::{Icon, IconButton, Segmented, Toggle};
+use crate::views::touch::{
+    icon_picker, icons_only, label_galley, on_look_rows, paint_contain, paint_cover, pick_image,
+    prepare_image, push_icon, swatch_row, text_size_value, OffLook,
+};
 
 const AUDIO_EXT: [&str; 6] = ["mp3", "wav", "flac", "ogg", "m4a", "aac"];
+const IMAGE_EXT: [&str; 3] = ["png", "jpg", "jpeg"];
+/// Height of the status line at the bottom of a pad.
+const PAD_BAND: f32 = 22.0;
 const DECK_H: f32 = 236.0;
 const BAR_H: f32 = 44.0;
 
@@ -27,6 +40,16 @@ pub struct SoundView {
     sel: [Option<usize>; 2],
     /// Track currently being renamed: player, index, text, focus set.
     rename: Option<(usize, usize, String, bool)>,
+    /// Pad images: (image ID, data address) → texture.
+    textures: HashMap<(u32, usize), egui::TextureHandle>,
+    /// Pad in the “Edit pad” dialog.
+    edit_pad: Option<usize>,
+    /// The dialog edits the look while playing.
+    edit_playing: bool,
+    /// Open image dialog: pad, playing look.
+    image_dialog: Option<(usize, bool, Receiver<Option<PathBuf>>)>,
+    /// Size of a pad in the grid (aspect of the preview).
+    pad_size: egui::Vec2,
 }
 
 fn deck_color(d: usize) -> Color32 {
@@ -155,9 +178,12 @@ impl View for SoundView {
         }
         let pads = Rect::from_min_max(pos2(cols[decks].left() + 1.0, bottom.top()), bottom.max);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pads));
-        pads_ui(&mut child, cx, &mut board, pads, locked);
+        self.pads_ui(&mut child, cx, &mut board, pads, locked);
+        self.poll_image(cx, &mut board);
+        self.pad_dialog(ui.ctx(), &mut board, locked);
 
         if board != before {
+            board.prune_images();
             cx.engine.show_mut().sound = board;
         }
         if cx.state.sound.any_running() {
@@ -1086,296 +1112,636 @@ fn audio_files(dir: &std::path::Path) -> Vec<Track> {
 }
 
 /// Jingle pads (grid).
-fn pads_ui(ui: &mut Ui, cx: &mut ViewCtx<'_>, board: &mut SoundBoard, rect: Rect, locked: bool) {
-    let p = ui.painter().clone();
-    let head = Rect::from_min_size(rect.min, vec2(rect.width(), 32.0));
-    p.hline(
-        rect.x_range(),
-        head.bottom(),
-        Stroke::new(1.0, theme::border()),
-    );
-    let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(8.0, 0.0))));
-    hui.horizontal_centered(|ui| {
-        ui.label(label(t("PADS"), theme::rgb(theme::ZONE_PALETTE[2])));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let r = ui
-                .add(IconButton::new(Icon::Stop).flat())
-                .on_hover_text(t("Stop all pads"));
-            if r.clicked()
-                | crate::mapping::button(ui, &r, "sound/pads/stop", false, || {
-                    (t("Sound").to_string(), t("Stop all pads").to_string())
-                })
-            {
-                cx.state.sound.stop_pads();
-            }
-            ui.add_space(theme::SP_S);
-            // Grid: columns × rows
-            ui.add_enabled_ui(!locked, |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let mut rows = board.pad_rows;
-                ui.add(
-                    egui::DragValue::new(&mut rows)
-                        .speed(0.05)
-                        .range(1..=dmxcraft_core::sound::PAD_GRID_MAX),
-                )
-                .on_hover_text(t("Rows"));
-                ui.label(RichText::new("x").color(theme::text_dim()));
-                let mut cols = board.pad_cols;
-                ui.add(
-                    egui::DragValue::new(&mut cols)
-                        .speed(0.05)
-                        .range(1..=dmxcraft_core::sound::PAD_GRID_MAX),
-                )
-                .on_hover_text(t("Columns"));
-                if (cols, rows) != (board.pad_cols, board.pad_rows) {
-                    board.pad_cols = cols;
-                    board.pad_rows = rows;
-                    board.normalize();
-                }
-            });
-        });
-    });
-    let body = Rect::from_min_max(pos2(rect.left(), head.bottom() + 1.0), rect.max).shrink(4.0);
-    let (cols, rows) = (board.pad_cols as usize, board.pad_rows as usize);
-    let gap = 4.0;
-    let cw = (body.width() - gap * (cols as f32 - 1.0)) / cols as f32;
-    let ch = (body.height() - gap * (rows as f32 - 1.0)) / rows as f32;
-    let dropped = ui.input(|i| i.raw.dropped_files.clone());
-    let hover = crate::ui::file_drop::pointer(ui.ctx());
-    let hovering = crate::ui::file_drop::hovering(ui.ctx());
-    if hovering {
-        ui.ctx().request_repaint();
-    }
-    for i in 0..board.pad_count().min(board.pads.len()) {
-        let (c, r_) = (i % cols, i / cols);
-        let r = Rect::from_min_size(
-            pos2(
-                body.left() + c as f32 * (cw + gap),
-                body.top() + r_ as f32 * (ch + gap),
-            ),
-            vec2(cw, ch),
+impl SoundView {
+    fn pads_ui(
+        &mut self,
+        ui: &mut Ui,
+        cx: &mut ViewCtx<'_>,
+        board: &mut SoundBoard,
+        rect: Rect,
+        locked: bool,
+    ) {
+        let p = ui.painter().clone();
+        let head = Rect::from_min_size(rect.min, vec2(rect.width(), 32.0));
+        p.hline(
+            rect.x_range(),
+            head.bottom(),
+            Stroke::new(1.0, theme::border()),
         );
-        let resp = ui.interact(r, ui.scope_id().with(("pad", i)), Sense::click());
-        let pad = board.pads[i].clone();
-        let empty = pad.path.is_empty();
-        let missing = !empty && !std::path::Path::new(&pad.path).exists();
-        let pc = pad
-            .color
-            .map_or_else(|| theme::rgb(theme::ZONE_PALETTE[(i + 2) % 8]), theme::rgb);
-        let pad_len = if empty {
-            0
-        } else {
-            track_len_audio(
-                &cx.state.audio,
-                &Track {
-                    length_ms: pad.length_ms,
-                    ..Track::new(pad.path.clone())
-                },
-                ui.ctx(),
-            )
-        };
-        let progress = cx.state.sound.pad_progress(i, pad_len);
-        let painter = ui.painter();
-        if empty {
-            painter.rect_filled(r, CornerRadius::same(theme::R_S), theme::surface());
-            painter.rect_stroke(
-                r,
-                CornerRadius::same(theme::R_S),
-                Stroke::new(1.0, theme::border()),
-                StrokeKind::Inside,
-            );
-            painter.text(
-                r.left_top() + vec2(8.0, 8.0),
-                Align2::LEFT_TOP,
-                t("Empty"),
-                theme::body(),
-                theme::text_faint(),
-            );
-        } else {
-            let bg = if resp.hovered() {
-                theme::raised_hover()
-            } else {
-                theme::raised()
-            };
-            painter.rect_filled(r, CornerRadius::same(theme::R_S), bg);
-            if let Some(f) = progress {
-                painter.rect_filled(
-                    Rect::from_min_size(r.min, vec2(r.width() * f, r.height())),
-                    CornerRadius::same(theme::R_S),
-                    pc.gamma_multiply(0.25),
-                );
-                painter.rect_stroke(
-                    r,
-                    CornerRadius::same(theme::R_S),
-                    Stroke::new(1.5, pc),
-                    StrokeKind::Inside,
-                );
-            } else if missing {
-                painter.rect_stroke(
-                    r,
-                    CornerRadius::same(theme::R_S),
-                    Stroke::new(1.0, theme::DANGER),
-                    StrokeKind::Inside,
-                );
-            }
-            painter.rect_filled(
-                Rect::from_min_size(r.left_top() + vec2(8.0, 12.0), vec2(8.0, 8.0)),
-                2.0,
-                pc,
-            );
-            let name_r = Rect::from_min_max(
-                r.left_top() + vec2(22.0, 4.0),
-                pos2(r.right() - 6.0, r.top() + 28.0),
-            );
-            let galley =
-                painter.layout_no_wrap(pad.label(), FontId::proportional(13.0), theme::text());
-            painter.with_clip_rect(name_r).galley(
-                pos2(name_r.left(), r.top() + 16.0 - galley.size().y / 2.0),
-                galley,
-                theme::text(),
-            );
-            let (status, sc) = if missing {
-                (t("File missing").to_string(), theme::DANGER)
-            } else if progress.is_some() {
-                (t("PLAYING").to_string(), pc)
-            } else if pad.repeat {
-                (t("Loop").to_string(), theme::text_dim())
-            } else {
-                (String::new(), theme::text_dim())
-            };
-            painter.text(
-                r.left_bottom() + vec2(8.0, -8.0),
-                Align2::LEFT_BOTTOM,
-                status,
-                theme::caption(),
-                sc,
-            );
-            if pad_len > 0 {
-                painter.text(
-                    r.right_bottom() + vec2(-8.0, -8.0),
-                    Align2::RIGHT_BOTTOM,
-                    short(pad_len),
-                    theme::caption(),
-                    theme::text_dim(),
-                );
-            }
-        }
-        let key = format!("sound/pad/{i}");
-        let label_ = pad.label();
-        let mapped = crate::mapping::button(ui, &resp, &key, progress.is_some(), || {
-            (
-                t("Sound").to_string(),
-                tr!("Pad {n}: {name}", n = i + 1, name = label_),
-            )
-        });
-        if resp.clicked() || mapped {
-            if empty && !locked && resp.clicked() {
-                if let Some(f) = rfd::FileDialog::new()
-                    .add_filter("Audio", &AUDIO_EXT)
-                    .pick_file()
+        let mut hui = ui.new_child(egui::UiBuilder::new().max_rect(head.shrink2(vec2(8.0, 0.0))));
+        hui.horizontal_centered(|ui| {
+            ui.label(label(t("PADS"), theme::rgb(theme::ZONE_PALETTE[2])));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let r = ui
+                    .add(IconButton::new(Icon::Stop).flat())
+                    .on_hover_text(t("Stop all pads"));
+                if r.clicked()
+                    | crate::mapping::button(ui, &r, "sound/pads/stop", false, || {
+                        (t("Sound").to_string(), t("Stop all pads").to_string())
+                    })
                 {
-                    board.pads[i].path = f.to_string_lossy().into_owned();
-                    board.pads[i].length_ms = 0;
+                    cx.state.sound.stop_pads();
                 }
-            } else {
-                cx.state.sound.pad(board, i);
-            }
-        }
-        // Drag a file onto a pad
-        if !locked && hovering && hover.is_some_and(|h| r.contains(h)) {
-            ui.painter().rect_stroke(
-                r,
-                CornerRadius::same(theme::R_S),
-                Stroke::new(2.0, theme::OK),
-                StrokeKind::Inside,
-            );
-        }
-        if !locked && hover.is_some_and(|h| r.contains(h)) {
-            if let Some(path) = dropped
-                .iter()
-                .map(|f| f.path().to_path_buf())
-                .find(|p| !p.as_os_str().is_empty())
-            {
-                board.pads[i].path = path.to_string_lossy().into_owned();
-                board.pads[i].length_ms = 0;
-            }
-        }
-        menu::context(&resp, |ui| {
-            let pad = &mut board.pads[i];
-            if menu::item(
-                ui,
-                MenuItem::new(t("Choose file …"))
-                    .icon(Icon::FileOpen)
-                    .enabled(!locked),
-            ) {
-                if let Some(f) = rfd::FileDialog::new()
-                    .add_filter("Audio", &AUDIO_EXT)
-                    .pick_file()
-                {
-                    pad.path = f.to_string_lossy().into_owned();
-                    pad.length_ms = 0;
-                }
-            }
-            ui.add_enabled_ui(!locked, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add_space(theme::SP_S);
-                    ui.label(RichText::new(t("Name")).color(theme::text_dim()));
+                ui.add_space(theme::SP_S);
+                // Grid: columns × rows
+                ui.add_enabled_ui(!locked, |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    let mut rows = board.pad_rows;
                     ui.add(
-                        egui::TextEdit::singleline(&mut pad.name)
-                            .hint_text(dmxcraft_core::sound::file_name(&pad.path))
-                            .desired_width(150.0),
-                    );
+                        egui::DragValue::new(&mut rows)
+                            .speed(0.05)
+                            .range(1..=dmxcraft_core::sound::PAD_GRID_MAX),
+                    )
+                    .on_hover_text(t("Rows"));
+                    ui.label(RichText::new("x").color(theme::text_dim()));
+                    let mut cols = board.pad_cols;
+                    ui.add(
+                        egui::DragValue::new(&mut cols)
+                            .speed(0.05)
+                            .range(1..=dmxcraft_core::sound::PAD_GRID_MAX),
+                    )
+                    .on_hover_text(t("Columns"));
+                    if (cols, rows) != (board.pad_cols, board.pad_rows) {
+                        board.pad_cols = cols;
+                        board.pad_rows = rows;
+                        board.normalize();
+                    }
                 });
-                ui.horizontal(|ui| {
-                    ui.add_space(theme::SP_S);
-                    ui.label(RichText::new(t("Level")).color(theme::text_dim()));
-                    let mut v = pad.volume;
-                    horizontal_slider(ui, 150.0, &mut v, theme::accent(), false);
-                    pad.volume = v;
-                    ui.label(
-                        RichText::new(format!("{:.0} %", pad.volume * 100.0))
-                            .font(theme::caption())
-                            .color(theme::text_dim()),
-                    );
-                });
-                if let Some(c) = color_swatches(
+            });
+        });
+        let body = Rect::from_min_max(pos2(rect.left(), head.bottom() + 1.0), rect.max).shrink(4.0);
+        let (cols, rows) = (board.pad_cols as usize, board.pad_rows as usize);
+        let gap = 4.0;
+        let cw = (body.width() - gap * (cols as f32 - 1.0)) / cols as f32;
+        let ch = (body.height() - gap * (rows as f32 - 1.0)) / rows as f32;
+        let dropped = ui.input(|i| i.raw.dropped_files.clone());
+        let hover = crate::ui::file_drop::pointer(ui.ctx());
+        let hovering = crate::ui::file_drop::hovering(ui.ctx());
+        if hovering {
+            ui.ctx().request_repaint();
+        }
+        for i in 0..board.pad_count().min(board.pads.len()) {
+            let (c, r_) = (i % cols, i / cols);
+            let r = Rect::from_min_size(
+                pos2(
+                    body.left() + c as f32 * (cw + gap),
+                    body.top() + r_ as f32 * (ch + gap),
+                ),
+                vec2(cw, ch),
+            );
+            let resp = ui.interact(r, ui.scope_id().with(("pad", i)), Sense::click());
+            let pad = board.pads[i].clone();
+            let empty = pad.path.is_empty();
+            let missing = !empty && !std::path::Path::new(&pad.path).exists();
+            let pad_len = if empty {
+                0
+            } else {
+                track_len_audio(
+                    &cx.state.audio,
+                    &Track {
+                        length_ms: pad.length_ms,
+                        ..Track::new(pad.path.clone())
+                    },
+                    ui.ctx(),
+                )
+            };
+            let progress = cx.state.sound.pad_progress(i, pad_len);
+            self.pad_size = r.size();
+            let shown = pad.in_state(progress.is_some());
+            let tex = shown.image.and_then(|id| self.texture(ui.ctx(), board, id));
+            paint_pad(
+                ui.painter(),
+                r,
+                &PadFace {
+                    index: i,
+                    pad: &shown,
+                    tex: tex.as_ref(),
+                    progress,
+                    missing,
+                    hovered: resp.hovered(),
+                    len: pad_len,
+                },
+            );
+            let key = format!("sound/pad/{i}");
+            let label_ = pad.label();
+            let mapped = crate::mapping::button(ui, &resp, &key, progress.is_some(), || {
+                (
+                    t("Sound").to_string(),
+                    tr!("Pad {n}: {name}", n = i + 1, name = label_),
+                )
+            });
+            if resp.clicked() || mapped {
+                if empty && !locked && resp.clicked() {
+                    if let Some(f) = rfd::FileDialog::new()
+                        .add_filter("Audio", &AUDIO_EXT)
+                        .pick_file()
+                    {
+                        board.pads[i].path = f.to_string_lossy().into_owned();
+                        board.pads[i].length_ms = 0;
+                    }
+                } else {
+                    cx.state.sound.pad(board, i);
+                }
+            }
+            // Drag a file onto a pad
+            if !locked && hovering && hover.is_some_and(|h| r.contains(h)) {
+                ui.painter().rect_stroke(
+                    r,
+                    CornerRadius::same(theme::R_S),
+                    Stroke::new(2.0, theme::OK),
+                    StrokeKind::Inside,
+                );
+            }
+            if !locked && hover.is_some_and(|h| r.contains(h)) {
+                if let Some(path) = dropped
+                    .iter()
+                    .map(|f| f.path().to_path_buf())
+                    .find(|p| !p.as_os_str().is_empty())
+                {
+                    if is_image(&path) {
+                        match prepare_image(&path) {
+                            Ok(bytes) => {
+                                let id = board.add_image(file_label(&path), bytes);
+                                board.pads[i].image = Some(id);
+                            }
+                            Err(e) => cx.state.message = Some((e, true)),
+                        }
+                    } else {
+                        board.pads[i].path = path.to_string_lossy().into_owned();
+                        board.pads[i].length_ms = 0;
+                    }
+                }
+            }
+            let mut edit = None;
+            menu::context(&resp, |ui| {
+                let pad = &mut board.pads[i];
+                if menu::item(
                     ui,
-                    ui.make_persistent_id(("pad_color", i)),
-                    pad.color,
-                    t("Automatic"),
+                    MenuItem::new(t("Choose file …"))
+                        .icon(Icon::FileOpen)
+                        .enabled(!locked),
                 ) {
-                    pad.color = c;
+                    if let Some(f) = rfd::FileDialog::new()
+                        .add_filter("Audio", &AUDIO_EXT)
+                        .pick_file()
+                    {
+                        pad.path = f.to_string_lossy().into_owned();
+                        pad.length_ms = 0;
+                    }
+                }
+                if menu::item(
+                    ui,
+                    MenuItem::new(t("Edit pad …"))
+                        .icon(Icon::Edit)
+                        .enabled(!locked),
+                ) {
+                    edit = Some(i);
+                }
+                ui.add_enabled_ui(!locked, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add_space(theme::SP_S);
+                        ui.label(RichText::new(t("Name")).color(theme::text_dim()));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut pad.name)
+                                .hint_text(dmxcraft_core::sound::file_name(&pad.path))
+                                .desired_width(150.0),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.add_space(theme::SP_S);
+                        ui.label(RichText::new(t("Level")).color(theme::text_dim()));
+                        let mut v = pad.volume;
+                        horizontal_slider(ui, 150.0, &mut v, theme::accent(), false);
+                        pad.volume = v;
+                        ui.label(
+                            RichText::new(format!("{:.0} %", pad.volume * 100.0))
+                                .font(theme::caption())
+                                .color(theme::text_dim()),
+                        );
+                    });
+                    if let Some(c) = color_swatches(
+                        ui,
+                        ui.make_persistent_id(("pad_color", i)),
+                        pad.color,
+                        t("Automatic"),
+                    ) {
+                        pad.color = c;
+                    }
+                });
+                menu::separator(ui);
+                if menu::item(
+                    ui,
+                    MenuItem::new(t("Repeat"))
+                        .checked(pad.repeat)
+                        .enabled(!locked),
+                ) {
+                    pad.repeat = !pad.repeat;
+                }
+                if menu::item(
+                    ui,
+                    MenuItem::new(t("Stop other pads"))
+                        .checked(pad.exclusive)
+                        .enabled(!locked),
+                ) {
+                    pad.exclusive = !pad.exclusive;
+                }
+                menu::separator(ui);
+                if menu::item(
+                    ui,
+                    MenuItem::new(t("Clear"))
+                        .icon(Icon::Trash)
+                        .danger()
+                        .enabled(!locked && pad.is_used()),
+                ) {
+                    *pad = dmxcraft_core::sound::Pad::default();
                 }
             });
-            menu::separator(ui);
-            if menu::item(
-                ui,
-                MenuItem::new(t("Repeat"))
-                    .checked(pad.repeat)
-                    .enabled(!locked),
-            ) {
-                pad.repeat = !pad.repeat;
+            if let Some(i) = edit {
+                self.edit_pad = Some(i);
+                self.edit_playing = false;
             }
-            if menu::item(
-                ui,
-                MenuItem::new(t("Stop other pads"))
-                    .checked(pad.exclusive)
-                    .enabled(!locked),
-            ) {
-                pad.exclusive = !pad.exclusive;
-            }
-            menu::separator(ui);
-            if menu::item(
-                ui,
-                MenuItem::new(t("Clear"))
-                    .icon(Icon::Trash)
-                    .danger()
-                    .enabled(!locked && !pad.path.is_empty()),
-            ) {
-                *pad = dmxcraft_core::sound::Pad::default();
-            }
-        });
+        }
     }
+
+    /// Texture of a pad image (cached).
+    fn texture(
+        &mut self,
+        ctx: &egui::Context,
+        board: &SoundBoard,
+        id: u32,
+    ) -> Option<egui::TextureHandle> {
+        let img = board.image(id)?;
+        let key = (id, img.data.0.as_ptr() as usize);
+        if let Some(t) = self.textures.get(&key) {
+            return Some(t.clone());
+        }
+        let rgba = image::load_from_memory(&img.data.0).ok()?.to_rgba8();
+        let size = [rgba.width() as usize, rgba.height() as usize];
+        let tex = ctx.load_texture(
+            format!("pad_image_{id}"),
+            egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()),
+            egui::TextureOptions::LINEAR,
+        );
+        self.textures.insert(key, tex.clone());
+        Some(tex)
+    }
+
+    /// Take over the result of the image dialog.
+    fn poll_image(&mut self, cx: &mut ViewCtx<'_>, board: &mut SoundBoard) {
+        let Some((i, playing, rx)) = &self.image_dialog else {
+            return;
+        };
+        let Ok(path) = rx.try_recv() else {
+            return;
+        };
+        let (i, playing) = (*i, *playing);
+        self.image_dialog = None;
+        let Some(path) = path else {
+            return;
+        };
+        match prepare_image(&path) {
+            Ok(bytes) => {
+                let id = board.add_image(file_label(&path), bytes);
+                if let Some(pad) = board.pads.get_mut(i) {
+                    if playing {
+                        pad.playing.image = Some(id);
+                    } else {
+                        pad.image = Some(id);
+                    }
+                }
+            }
+            Err(e) => cx.state.message = Some((e, true)),
+        }
+    }
+
+    /// “Edit pad” dialog: preview, look when ready and while playing, sound.
+    fn pad_dialog(&mut self, ctx: &egui::Context, board: &mut SoundBoard, locked: bool) {
+        let Some(i) = self.edit_pad else {
+            return;
+        };
+        if locked || i >= board.pads.len() {
+            self.edit_pad = None;
+            return;
+        }
+        let mut playing = self.edit_playing;
+        let tex = board.pads[i]
+            .in_state(playing)
+            .image
+            .and_then(|id| self.texture(ctx, board, id));
+        let aspect = if self.pad_size.x > 0.0 {
+            (self.pad_size.y / self.pad_size.x).clamp(0.4, 1.5)
+        } else {
+            0.7
+        };
+        let title = tr!("Pad {n}", n = i + 1);
+        let mut open = true;
+        let mut pick_img = false;
+        let res = Dialog::new(&title)
+            .id("sound_pad_edit")
+            .width(640.0)
+            .primary(t("Close"))
+            .show(ctx, &mut open, |ui, _first| {
+                let pad = &mut board.pads[i];
+                ui.horizontal_top(|ui| {
+                    const PREVIEW_W: f32 = 200.0;
+                    let (r, _) =
+                        ui.allocate_exact_size(vec2(PREVIEW_W, PREVIEW_W * aspect), Sense::hover());
+                    let shown = pad.in_state(playing);
+                    paint_pad(
+                        ui.painter(),
+                        r,
+                        &PadFace {
+                            index: i,
+                            pad: &shown,
+                            tex: tex.as_ref(),
+                            progress: playing.then_some(0.4),
+                            missing: false,
+                            hovered: false,
+                            len: pad.length_ms,
+                        },
+                    );
+                    ui.add_space(theme::SP_M);
+                    ui.vertical(|ui| {
+                        let items = [(false, t("Ready")), (true, t("Playing"))];
+                        Segmented::new(&items).show(ui, &mut playing);
+                        ui.add_space(theme::SP_XS);
+                        form(ui, "pad_look", |f| {
+                            if playing {
+                                let label = pad.label();
+                                let off = OffLook {
+                                    label: &label,
+                                    text_size: pad.text_size,
+                                    text_color: pad.text_color,
+                                    color: pad.color,
+                                };
+                                on_look_rows(f, off, &mut pad.playing, ("pad", i), &mut pick_img);
+                            } else {
+                                pad_look_rows(f, pad, i, &mut pick_img);
+                            }
+                            f.row(t("Image fit"), |ui| {
+                                let items =
+                                    [(ImageFit::Fill, t("Fill")), (ImageFit::Fit, t("Fit"))];
+                                Segmented::new(&items).show(ui, &mut pad.image_fit);
+                            });
+                        });
+                        ui.add_space(theme::SP_S);
+                        ui.separator();
+                        ui.add_space(theme::SP_S);
+                        form(ui, "pad_sound", |f| {
+                            f.row(t("File"), |ui| {
+                                if ui.button(t("Choose file …")).clicked() {
+                                    if let Some(f) = rfd::FileDialog::new()
+                                        .add_filter("Audio", &AUDIO_EXT)
+                                        .pick_file()
+                                    {
+                                        pad.path = f.to_string_lossy().into_owned();
+                                        pad.length_ms = 0;
+                                    }
+                                }
+                                ui.label(
+                                    RichText::new(dmxcraft_core::sound::file_name(&pad.path))
+                                        .color(theme::text_dim()),
+                                );
+                            });
+                            f.row(t("Level"), |ui| {
+                                let mut v = pad.volume;
+                                horizontal_slider(ui, 160.0, &mut v, theme::accent(), false);
+                                pad.volume = v;
+                                ui.label(
+                                    RichText::new(format!("{:.0} %", pad.volume * 100.0))
+                                        .font(theme::caption())
+                                        .color(theme::text_dim()),
+                                );
+                            });
+                            f.row(t("Repeat"), |ui| {
+                                ui.add(Toggle::new(&mut pad.repeat, ""));
+                            });
+                            f.row(t("Stop other pads"), |ui| {
+                                ui.add(Toggle::new(&mut pad.exclusive, ""));
+                            });
+                        });
+                    });
+                });
+            });
+        self.edit_playing = playing;
+        if pick_img {
+            self.image_dialog = Some((i, playing, pick_image(ctx)));
+        }
+        if !open || res.clicked(0) {
+            self.edit_pad = None;
+        }
+    }
+}
+
+/// What a pad shows.
+struct PadFace<'a> {
+    index: usize,
+    /// In the look of its state ([`Pad::in_state`]).
+    pad: &'a Pad,
+    tex: Option<&'a egui::TextureHandle>,
+    /// Playing: share played (0–1).
+    progress: Option<f32>,
+    missing: bool,
+    hovered: bool,
+    /// Length (0 = unknown).
+    len: u64,
+}
+
+/// Draw a pad: color or image, label in the middle, status line at the
+/// bottom.
+fn paint_pad(painter: &egui::Painter, r: Rect, f: &PadFace<'_>) {
+    let pad = f.pad;
+    let radius = CornerRadius::same(theme::R_S);
+    if pad.path.is_empty() && f.tex.is_none() {
+        painter.rect_filled(r, radius, theme::surface());
+        painter.rect_stroke(
+            r,
+            radius,
+            Stroke::new(1.0, theme::border()),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            r.left_top() + vec2(8.0, 8.0),
+            Align2::LEFT_TOP,
+            t("Empty"),
+            theme::body(),
+            theme::text_faint(),
+        );
+        return;
+    }
+    let pc = pad.color.map_or_else(
+        || theme::rgb(theme::ZONE_PALETTE[(f.index + 2) % 8]),
+        theme::rgb,
+    );
+    let bg = if f.hovered {
+        theme::raised_hover()
+    } else {
+        theme::raised()
+    };
+    painter.rect_filled(r, radius, bg);
+    if let Some(tex) = f.tex {
+        let alpha = if f.hovered { 0.85 } else { 1.0 };
+        match pad.image_fit {
+            ImageFit::Fill => paint_cover(painter, r.shrink(1.0), tex, alpha),
+            ImageFit::Fit => paint_contain(painter, r.shrink(1.0), tex, alpha),
+        }
+    }
+    if let Some(k) = f.progress {
+        painter.rect_filled(
+            Rect::from_min_size(r.min, vec2(r.width() * k, r.height())),
+            radius,
+            pc.gamma_multiply(0.25),
+        );
+        painter.rect_stroke(r, radius, Stroke::new(1.5, pc), StrokeKind::Inside);
+    } else if f.missing {
+        painter.rect_stroke(
+            r,
+            radius,
+            Stroke::new(1.0, theme::DANGER),
+            StrokeKind::Inside,
+        );
+    }
+    painter.rect_filled(
+        Rect::from_min_size(r.left_top() + vec2(8.0, 8.0), vec2(8.0, 8.0)),
+        2.0,
+        pc,
+    );
+    // Label in the middle
+    let area = Rect::from_min_max(
+        r.left_top() + vec2(6.0, 4.0),
+        pos2(r.right() - 6.0, r.bottom() - PAD_BAND),
+    );
+    let label = pad.label();
+    let size = if pad.text_size > 0.0 {
+        pad.text_size
+    } else if icons_only(&label) {
+        (area.height().min(area.width()) * 0.5).max(14.0)
+    } else {
+        (area.height().min(area.width()) * 0.2).clamp(12.0, 26.0)
+    };
+    let text_color = pad.text_color.map(theme::rgb).unwrap_or_else(|| {
+        if f.tex.is_some() {
+            Color32::WHITE
+        } else {
+            theme::text()
+        }
+    });
+    if !label.is_empty() && area.height() > 4.0 {
+        let p = painter.with_clip_rect(painter.clip_rect().intersect(area));
+        let galley = label_galley(&p, &label, size, text_color, area.width());
+        // halign center: the galley is laid out around x = 0
+        let pos = pos2(area.center().x, area.center().y - galley.size().y * 0.5);
+        if f.tex.is_some() && pad.text_color.is_none() {
+            p.galley(
+                pos + vec2(1.0, 1.0),
+                galley.clone(),
+                Color32::from_black_alpha(200),
+            );
+        }
+        p.galley(pos, galley, text_color);
+    }
+    // Status line; on images on a dark band
+    let band = Rect::from_min_max(pos2(r.left(), r.bottom() - PAD_BAND), r.max);
+    if f.tex.is_some() {
+        painter.rect_filled(
+            band.shrink(1.0),
+            CornerRadius {
+                nw: 0,
+                ne: 0,
+                sw: theme::R_S,
+                se: theme::R_S,
+            },
+            Color32::from_black_alpha(150),
+        );
+    }
+    let dim = if f.tex.is_some() {
+        Color32::from_gray(210)
+    } else {
+        theme::text_dim()
+    };
+    let (status, sc) = if pad.path.is_empty() {
+        (t("Empty").to_string(), dim)
+    } else if f.missing {
+        (t("File missing").to_string(), theme::DANGER)
+    } else if f.progress.is_some() {
+        (t("PLAYING").to_string(), pc)
+    } else if pad.repeat {
+        (t("Loop").to_string(), dim)
+    } else {
+        (String::new(), dim)
+    };
+    painter.text(
+        pos2(band.left() + 8.0, band.center().y),
+        Align2::LEFT_CENTER,
+        status,
+        theme::caption(),
+        sc,
+    );
+    if f.len > 0 {
+        painter.text(
+            pos2(band.right() - 8.0, band.center().y),
+            Align2::RIGHT_CENTER,
+            short(f.len),
+            theme::caption(),
+            dim,
+        );
+    }
+}
+
+/// Rows of the ready look of a pad.
+fn pad_look_rows(
+    f: &mut crate::ui::widgets::dialog::Form<'_>,
+    pad: &mut Pad,
+    i: usize,
+    pick_img: &mut bool,
+) {
+    f.row(t("Label"), |ui| {
+        ui.add(
+            egui::TextEdit::multiline(&mut pad.name)
+                .desired_rows(1)
+                .desired_width(ui.available_width())
+                .hint_text(dmxcraft_core::sound::file_name(&pad.path)),
+        );
+    });
+    f.row(t("Text size"), |ui| {
+        ui.add(text_size_value(&mut pad.text_size));
+    });
+    f.row(t("Text colour"), |ui| {
+        swatch_row(ui, &mut pad.text_color, true);
+    });
+    f.row(t("Color"), |ui| {
+        swatch_row(ui, &mut pad.color, true);
+    });
+    f.row(t("Icon"), |ui| {
+        let mut pick = None;
+        icon_picker(ui, ("pad_icon", i), &mut pick);
+        if let Some(name) = pick {
+            // the file name becomes text, so it is not lost
+            if pad.name.is_empty() {
+                pad.name = pad.label();
+            }
+            push_icon(&mut pad.name, &name);
+        }
+    });
+    f.row(t("Image"), |ui| {
+        if ui.button(t("Load …")).clicked() {
+            *pick_img = true;
+        }
+        if pad.image.is_some() && ui.button(t("Remove")).clicked() {
+            pad.image = None;
+        }
+    });
+}
+
+fn is_image(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| IMAGE_EXT.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+fn file_label(path: &std::path::Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
 }
 
 /// Evaluate mapped keys/MIDI even when the tab is not open.

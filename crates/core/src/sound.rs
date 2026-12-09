@@ -2,7 +2,12 @@
 //! Only the settings stored with the show live here; playback happens in the
 //! UI.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
+
+use crate::touch::{ImageFit, StateLook, TouchImage};
+use crate::venue::model::Blob;
 
 /// Number of players and pads.
 pub const DECKS: usize = 2;
@@ -22,6 +27,9 @@ pub struct SoundBoard {
     pub pad_rows: u8,
     /// Width shares of the columns at the bottom: playlists, then pads.
     pub widths: Vec<f32>,
+    /// Images of the pads.
+    pub images: Vec<TouchImage>,
+    pub next_image: u32,
 }
 
 /// Limits for the pad grid.
@@ -41,6 +49,8 @@ impl Default for SoundBoard {
             pad_cols: 3,
             pad_rows: 4,
             widths: WIDTHS.to_vec(),
+            images: Vec::new(),
+            next_image: 1,
         }
     }
 }
@@ -60,7 +70,7 @@ impl SoundBoard {
         self.pads.resize(self.pads.len().max(n), Pad::default());
         // empty pads beyond the grid are dropped; used ones are kept and appear
         // again when the grid grows
-        while self.pads.len() > n && self.pads.last().is_some_and(|p| p.path.is_empty()) {
+        while self.pads.len() > n && self.pads.last().is_some_and(|p| !p.is_used()) {
             self.pads.pop();
         }
         if self.widths.len() != WIDTHS.len()
@@ -71,6 +81,35 @@ impl SoundBoard {
         for w in &mut self.widths {
             *w = w.max(MIN_WIDTH);
         }
+    }
+
+    /// Add an image; returns its ID.
+    pub fn add_image(&mut self, name: impl Into<String>, data: Vec<u8>) -> u32 {
+        self.next_image = self
+            .next_image
+            .max(self.images.iter().map(|i| i.id + 1).max().unwrap_or(1));
+        let id = self.next_image;
+        self.next_image += 1;
+        self.images.push(TouchImage {
+            id,
+            name: name.into(),
+            data: Blob(data.into()),
+        });
+        id
+    }
+
+    pub fn image(&self, id: u32) -> Option<&TouchImage> {
+        self.images.iter().find(|i| i.id == id)
+    }
+
+    /// Remove images no longer used by a pad.
+    pub fn prune_images(&mut self) {
+        let used: Vec<u32> = self
+            .pads
+            .iter()
+            .flat_map(|p| p.image.into_iter().chain(p.playing.image))
+            .collect();
+        self.images.retain(|i| used.contains(&i.id));
     }
 
     /// Number of visible pads.
@@ -185,6 +224,15 @@ pub struct Pad {
     pub exclusive: bool,
     /// Length (0 = unknown).
     pub length_ms: u64,
+    /// Text size (points, 0 = automatic).
+    pub text_size: f32,
+    /// Text color (`None` = matching the background).
+    pub text_color: Option<[u8; 3]>,
+    /// Background image ([`SoundBoard::images`]).
+    pub image: Option<u32>,
+    pub image_fit: ImageFit,
+    /// Look while playing; unset parts are taken from the fields above.
+    pub playing: StateLook,
 }
 
 impl Default for Pad {
@@ -197,11 +245,38 @@ impl Default for Pad {
             repeat: false,
             exclusive: false,
             length_ms: 0,
+            text_size: 0.0,
+            text_color: None,
+            image: None,
+            image_fit: ImageFit::Fill,
+            playing: StateLook::default(),
         }
     }
 }
 
 impl Pad {
+    /// Has a sound or an image (is kept beyond the grid).
+    pub fn is_used(&self) -> bool {
+        !self.path.is_empty() || self.image.is_some()
+    }
+
+    /// The pad as it looks while playing (`true`) or ready.
+    pub fn in_state(&self, playing: bool) -> Cow<'_, Pad> {
+        if !playing || self.playing.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let mut p = self.clone();
+        let o = &self.playing;
+        if let Some(l) = &o.label {
+            p.name = l.clone();
+        }
+        p.color = o.color.or(p.color);
+        p.text_color = o.text_color.or(p.text_color);
+        p.text_size = o.text_size.unwrap_or(p.text_size);
+        p.image = o.image.or(p.image);
+        Cow::Owned(p)
+    }
+
     pub fn label(&self) -> String {
         if self.name.is_empty() {
             file_name(&self.path)
@@ -238,6 +313,35 @@ mod tests {
         assert_eq!(old.decks[0].playlist[0].file_name(), "a");
         assert_eq!(old.relink("/a.mp3", "/b.mp3"), 1);
         assert_eq!(old.paths().collect::<Vec<_>>(), vec!["/b.mp3"]);
+    }
+
+    #[test]
+    fn pad_looks_and_images() {
+        let mut b = SoundBoard::default();
+        let ready = b.add_image("ready", vec![1]);
+        let playing = b.add_image("playing", vec![2]);
+        let _unused = b.add_image("x", vec![3]);
+        let pad = &mut b.pads[0];
+        pad.path = "/horn.mp3".into();
+        pad.image = Some(ready);
+        pad.color = Some([1, 2, 3]);
+        assert!(matches!(pad.in_state(true), Cow::Borrowed(_)));
+        pad.playing.label = Some("STOP".into());
+        pad.playing.image = Some(playing);
+        let on = pad.in_state(true);
+        assert_eq!(on.label(), "STOP");
+        assert_eq!(on.image, Some(playing));
+        assert_eq!(on.color, Some([1, 2, 3]));
+        assert_eq!(pad.in_state(false).label(), "horn");
+        b.prune_images();
+        assert_eq!(
+            b.images.iter().map(|i| i.id).collect::<Vec<_>>(),
+            vec![ready, playing]
+        );
+        // new IDs never reuse a kept one
+        assert!(b.add_image("y", vec![4]) > playing);
+        let old: Pad = serde_json::from_str(r#"{"path":"/a.mp3"}"#).unwrap();
+        assert!(old.playing.is_empty() && old.image.is_none());
     }
 
     #[test]

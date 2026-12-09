@@ -14,7 +14,11 @@ The release page and the update dialog in the app show these notes.
 - OSC input: /dmxcraft/refresh sends the full state to the OSC output again.
 - Touch: buttons can look different when they are on. The Off and On tabs in the properties set label, text size, colors, icon and image for each state; parts left alone in On stay as in Off. The touch remote shows it too.
 - Touch: the new button style Image only draws just the color, image and text, without frame or marks, and images can be fitted whole instead of filling the element.
+- Sound pads: Edit pad in the right-click menu opens a dialog with a preview, where label (with icons), text size, colors and a background image are set, separately for ready and while playing. Dropping an image file onto a pad makes it its background.
 - Stage plan: subgroups in a sidebar on the right. Select fixtures and click + to save them as a subgroup of the last clicked group, double-click to rename, click to select its fixtures again. The sidebar shows in EDIT and BLIND, can be collapsed, and a setting under Display shows it in LIVE too.
+
+### Changed
+- Sound pads show their name centered and larger, with status and length in a line at the bottom.
 
 ### Fixed
 - Stage plan: the outline of a selected fixture stays on top when fixtures overlap.
