@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use dmxcraft_core::mapping::{ButtonMode, Control, Mapping};
-use dmxcraft_core::touch::{ButtonStyle, TouchItem, TouchKind, LONG_PRESS_MS};
+use dmxcraft_core::touch::{ButtonStyle, ImageFit, TouchItem, TouchKind, LONG_PRESS_MS};
 use dmxcraft_core::{ChannelKind, ChannelRef, Engine, FixtureId, Show};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, Layout, Mesh, Pos2, Rect, Sense, Shape, Stroke,
@@ -26,7 +26,7 @@ use crate::ui::theme;
 use crate::ui::widgets::dialog::{form, select_all};
 use crate::ui::widgets::icon_library;
 use crate::ui::widgets::menu::{self, MenuItem};
-use crate::ui::widgets::{section_header, text_field, Icon, IconButton, Toggle};
+use crate::ui::widgets::{section_header, text_field, Icon, IconButton, Segmented, Toggle};
 use crate::views::control::tracking::RoomMap;
 use crate::views::{View, ViewCtx};
 
@@ -79,7 +79,8 @@ enum Drag {
 #[derive(Clone, Copy)]
 enum ImageTarget {
     Page(u32),
-    Item(u32, u32),
+    /// Page, element, on look.
+    Item(u32, u32, bool),
 }
 
 pub struct TouchView {
@@ -93,6 +94,8 @@ pub struct TouchView {
     /// Pressed buttons (for releasing).
     held: Vec<u32>,
     textures: HashMap<u32, egui::TextureHandle>,
+    /// Properties: the On look of a button is being edited.
+    edit_on: bool,
     image_dialog: Option<(ImageTarget, Receiver<Option<PathBuf>>)>,
     /// LIVE TRACKING: the target being dragged (element, tracker).
     track_drag: Option<(u32, u32)>,
@@ -117,6 +120,7 @@ impl Default for TouchView {
             rename_focus: false,
             held: Vec::new(),
             textures: HashMap::new(),
+            edit_on: false,
             image_dialog: None,
             track_drag: None,
             page_drag: None,
@@ -607,24 +611,18 @@ impl TouchView {
         let multi = cx.state.touch_multi.clone();
         for item in &page.items {
             let rect = item_rect(item);
-            let tex = item
+            // the On tab of the properties shows the selected button switched on
+            let preview = editing && self.edit_on && cx.state.touch_sel == Some(item.id);
+            let on = preview || button_on(cx.engine, cx.state, &states, item);
+            let shown = item.in_state(on);
+            let tex = shown
                 .image
                 .and_then(|id| self.texture(ui.ctx(), cx.engine.show(), id));
             let id = ui.make_persistent_id(("touch_item", item.id));
             let value = item_value(cx.engine, cx.state, item);
             if editing {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
-                paint_item(
-                    &p,
-                    cx.engine,
-                    cx.state,
-                    &states,
-                    item,
-                    rect,
-                    value,
-                    false,
-                    tex.as_ref(),
-                );
+                paint_item(&p, cx.engine, on, &shown, rect, value, false, tex.as_ref());
                 let sel = multi.contains(&item.id);
                 if sel || resp.hovered() {
                     p.rect_stroke(
@@ -708,7 +706,7 @@ impl TouchView {
                     }
                 });
             } else {
-                self.play_item(ui, &p, cx, &states, item, rect, id, tex.as_ref());
+                self.play_item(ui, &p, cx, on, &shown, rect, id, tex.as_ref());
             }
         }
 
@@ -909,7 +907,7 @@ impl TouchView {
         ui: &mut Ui,
         p: &egui::Painter,
         cx: &mut ViewCtx<'_>,
-        states: &HashMap<u64, bool>,
+        on: bool,
         item: &TouchItem,
         rect: Rect,
         id: egui::Id,
@@ -918,7 +916,7 @@ impl TouchView {
         let value = item_value(cx.engine, cx.state, item);
         match item.kind {
             TouchKind::Label => {
-                paint_item(p, cx.engine, cx.state, states, item, rect, 0.0, false, tex);
+                paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
             }
             TouchKind::Button => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
@@ -952,9 +950,7 @@ impl TouchView {
                         cx.state.touch_fire.push((m, false, 0, false));
                     }
                 }
-                paint_item(
-                    p, cx.engine, cx.state, states, item, rect, 0.0, pressed, tex,
-                );
+                paint_item(p, cx.engine, on, item, rect, 0.0, pressed, tex);
                 if let Some(k) = hold {
                     // progress of the long press along the bottom edge
                     let bar = Rect::from_min_size(
@@ -993,7 +989,7 @@ impl TouchView {
                     }
                 }
                 let hot = resp.hovered() || resp.dragged();
-                paint_item(p, cx.engine, cx.state, states, item, rect, v, hot, tex);
+                paint_item(p, cx.engine, on, item, rect, v, hot, tex);
             }
             TouchKind::Color => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
@@ -1006,7 +1002,7 @@ impl TouchView {
                     let rgb = egui::ecolor::Hsva::new(h, s, 1.0, 1.0).to_srgb();
                     set_color(cx.engine, &item.fixtures, [rgb[0], rgb[1], rgb[2]]);
                 }
-                paint_item(p, cx.engine, cx.state, states, item, rect, 0.0, false, tex);
+                paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
             }
             TouchKind::Xy => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
@@ -1018,7 +1014,7 @@ impl TouchView {
                     let y = ((pos.y - field.top()) / field.height()).clamp(0.0, 1.0);
                     set_position(cx.engine, &item.fixtures, x, y);
                 }
-                paint_item(p, cx.engine, cx.state, states, item, rect, 0.0, false, tex);
+                paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
             }
             TouchKind::Tracking => {
                 // drag a target to move it, tap it to switch following
@@ -1051,7 +1047,7 @@ impl TouchView {
                         t.active = !t.active;
                     }
                 }
-                paint_item(p, cx.engine, cx.state, states, item, rect, 0.0, false, tex);
+                paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
             }
         }
     }
@@ -1333,54 +1329,61 @@ impl TouchView {
             ui.add_space(theme::SP_XS);
         }
         let mut pick_img = false;
+        // buttons: the look is edited per state (Off / On)
+        let states = item.kind == TouchKind::Button;
+        if !states {
+            self.edit_on = false;
+        }
+        if states {
+            let items = [(false, t("Off")), (true, t("On"))];
+            Segmented::new(&items).show(ui, &mut self.edit_on);
+            ui.add_space(theme::SP_XS);
+        }
+        let on_tab = states && self.edit_on;
         form(ui, "touch_props", |f| {
-            f.row(t("Label"), |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut item.label)
-                        .desired_rows(1)
-                        .desired_width(ui.available_width())
-                        .hint_text(t("Text – icons as :name:")),
-                );
-            });
-            f.row(t("Text size"), |ui| {
-                ui.add(
-                    egui::DragValue::new(&mut item.text_size)
-                        .range(0.0..=96.0)
-                        .speed(0.5)
-                        .custom_formatter(|v, _| {
-                            if v <= 0.0 {
-                                t("automatic").to_string()
-                            } else {
-                                format!("{v:.0}")
-                            }
-                        }),
-                );
-            });
-            f.row(t("Text colour"), |ui| {
-                swatch_row(ui, &mut item.text_color, true);
-            });
-            f.row(t("Color"), |ui| {
-                swatch_row(ui, &mut item.color, true);
-            });
-            if matches!(item.kind, TouchKind::Button | TouchKind::Label) {
-                f.row(t("Icon"), |ui| {
-                    // inserts the icon into the text (move and scale it there)
-                    let mut pick = None;
-                    icon_picker(ui, ("touch_icon", sel), &mut pick);
-                    if let Some(name) = pick {
-                        if !item.label.is_empty() && !item.label.ends_with(char::is_whitespace) {
-                            item.label.push(' ');
-                        }
-                        item.label.push_str(&format!(":{name}:"));
-                    }
+            if on_tab {
+                on_look_rows(f, &mut item, sel, &mut pick_img);
+            } else {
+                f.row(t("Label"), |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut item.label)
+                            .desired_rows(1)
+                            .desired_width(ui.available_width())
+                            .hint_text(t("Text – icons as :name:")),
+                    );
                 });
-                f.row(t("Image"), |ui| {
-                    if ui.button(t("Load …")).clicked() {
-                        pick_img = true;
-                    }
-                    if item.image.is_some() && ui.button(t("Remove")).clicked() {
-                        item.image = None;
-                    }
+                f.row(t("Text size"), |ui| {
+                    ui.add(text_size_value(&mut item.text_size));
+                });
+                f.row(t("Text colour"), |ui| {
+                    swatch_row(ui, &mut item.text_color, true);
+                });
+                f.row(t("Color"), |ui| {
+                    swatch_row(ui, &mut item.color, true);
+                });
+                if matches!(item.kind, TouchKind::Button | TouchKind::Label) {
+                    f.row(t("Icon"), |ui| {
+                        // inserts the icon into the text (move and scale it there)
+                        let mut pick = None;
+                        icon_picker(ui, ("touch_icon", sel), &mut pick);
+                        if let Some(name) = pick {
+                            push_icon(&mut item.label, &name);
+                        }
+                    });
+                    f.row(t("Image"), |ui| {
+                        if ui.button(t("Load …")).clicked() {
+                            pick_img = true;
+                        }
+                        if item.image.is_some() && ui.button(t("Remove")).clicked() {
+                            item.image = None;
+                        }
+                    });
+                }
+            }
+            if matches!(item.kind, TouchKind::Button | TouchKind::Label) {
+                f.row(t("Image fit"), |ui| {
+                    let items = [(ImageFit::Fill, t("Fill")), (ImageFit::Fit, t("Fit"))];
+                    Segmented::new(&items).show(ui, &mut item.image_fit);
                 });
             }
             f.row(t("Size"), |ui| {
@@ -1451,7 +1454,7 @@ impl TouchView {
             }
         });
         if pick_img {
-            self.image_dialog = Some((ImageTarget::Item(page, sel), pick_image(ui.ctx())));
+            self.image_dialog = Some((ImageTarget::Item(page, sel, on_tab), pick_image(ui.ctx())));
         }
 
         let touch = &mut cx.engine.show_mut().touch;
@@ -1464,7 +1467,7 @@ impl TouchView {
             return;
         }
         if item != before {
-            let image_changed = item.image != before.image;
+            let image_changed = item.image != before.image || item.on.image != before.on.image;
             if let Some(slot) = touch
                 .page_mut(page)
                 .and_then(|p| p.items.iter_mut().find(|i| i.id == sel))
@@ -1506,12 +1509,16 @@ impl TouchView {
                             p.background = Some(id);
                         }
                     }
-                    ImageTarget::Item(p, i) => {
+                    ImageTarget::Item(p, i, on) => {
                         if let Some(it) = touch
                             .page_mut(p)
                             .and_then(|p| p.items.iter_mut().find(|x| x.id == i))
                         {
-                            it.image = Some(id);
+                            if on {
+                                it.on.image = Some(id);
+                            } else {
+                                it.image = Some(id);
+                            }
                         }
                     }
                 }
@@ -1568,6 +1575,118 @@ fn add_tile(ui: &mut Ui, w: f32, kind: TouchKind, icon: &str, label: &str) -> eg
 }
 
 /// Color swatches (optionally with “none”). Returns `true` if changed.
+/// Text size field (0 = automatic).
+fn text_size_value(v: &mut f32) -> egui::DragValue<'_> {
+    egui::DragValue::new(v)
+        .range(0.0..=96.0)
+        .speed(0.5)
+        .custom_formatter(|v, _| {
+            if v <= 0.0 {
+                t("automatic").to_string()
+            } else {
+                format!("{v:.0}")
+            }
+        })
+}
+
+/// Append an icon token to a label.
+fn push_icon(label: &mut String, name: &str) {
+    if !label.is_empty() && !label.ends_with(char::is_whitespace) {
+        label.push(' ');
+    }
+    label.push_str(&format!(":{name}:"));
+}
+
+/// Button back to the off look (shown only for parts the on look sets).
+fn like_off(ui: &mut Ui, set: bool) -> bool {
+    set && ui
+        .add(IconButton::new(Icon::Reset).flat())
+        .on_hover_text(t("Like off"))
+        .clicked()
+}
+
+/// Rows of the On look of a button: every part starts as in the off look;
+/// changing it gives the on state its own value.
+fn on_look_rows(
+    f: &mut crate::ui::widgets::dialog::Form<'_>,
+    item: &mut TouchItem,
+    sel: u32,
+    pick_img: &mut bool,
+) {
+    const RESET_W: f32 = 28.0;
+    f.row(t("Label"), |ui| {
+        ui.horizontal(|ui| {
+            let mut l = item.on.label.clone().unwrap_or_else(|| item.label.clone());
+            let w = ui.available_width()
+                - if item.on.label.is_some() {
+                    RESET_W
+                } else {
+                    0.0
+                };
+            let r = ui.add(
+                egui::TextEdit::multiline(&mut l)
+                    .desired_rows(1)
+                    .desired_width(w)
+                    .hint_text(t("Text – icons as :name:")),
+            );
+            if r.changed() {
+                item.on.label = Some(l);
+            }
+            if like_off(ui, item.on.label.is_some()) {
+                item.on.label = None;
+            }
+        });
+    });
+    f.row(t("Text size"), |ui| {
+        let mut v = item.on.text_size.unwrap_or(item.text_size);
+        if ui.add(text_size_value(&mut v)).changed() {
+            item.on.text_size = Some(v);
+        }
+        if like_off(ui, item.on.text_size.is_some()) {
+            item.on.text_size = None;
+        }
+    });
+    f.row(t("Text colour"), |ui| {
+        ui.horizontal(|ui| {
+            let mut c = item.on.text_color.or(item.text_color);
+            if swatch_row(ui, &mut c, false) {
+                item.on.text_color = c;
+            }
+            if like_off(ui, item.on.text_color.is_some()) {
+                item.on.text_color = None;
+            }
+        });
+    });
+    f.row(t("Color"), |ui| {
+        ui.horizontal(|ui| {
+            let mut c = item.on.color.or(item.color);
+            if swatch_row(ui, &mut c, false) {
+                item.on.color = c;
+            }
+            if like_off(ui, item.on.color.is_some()) {
+                item.on.color = None;
+            }
+        });
+    });
+    f.row(t("Icon"), |ui| {
+        let mut pick = None;
+        icon_picker(ui, ("touch_icon_on", sel), &mut pick);
+        if let Some(name) = pick {
+            let mut l = item.on.label.clone().unwrap_or_else(|| item.label.clone());
+            push_icon(&mut l, &name);
+            item.on.label = Some(l);
+        }
+    });
+    f.row(t("Image"), |ui| {
+        if ui.button(t("Load …")).clicked() {
+            *pick_img = true;
+        }
+        if like_off(ui, item.on.image.is_some()) {
+            item.on.image = None;
+        }
+    });
+}
+
 fn swatch_row(ui: &mut Ui, value: &mut Option<[u8; 3]>, allow_none: bool) -> bool {
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
@@ -1817,6 +1936,7 @@ fn style_name(s: ButtonStyle) -> &'static str {
         ButtonStyle::Switch => t("Switch"),
         ButtonStyle::Led => t("Status light"),
         ButtonStyle::Round => t("Round"),
+        ButtonStyle::Image => t("Image only"),
     }
 }
 

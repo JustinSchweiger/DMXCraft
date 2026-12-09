@@ -12,6 +12,8 @@ The release page and the update dialog in the app show these notes.
 
 - OSC output: DMXCraft can send its state back to controllers such as TouchOSC or Companion (running scenes, blackout, master, shown bank, tempo), so their buttons and faders follow it. Switch it on under Edit, Settings, Sync and enter where to send.
 - OSC input: /dmxcraft/refresh sends the full state to the OSC output again.
+- Touch: buttons can look different when they are on. The Off and On tabs in the properties set label, text size, colors, icon and image for each state; parts left alone in On stay as in Off. The touch remote shows it too.
+- Touch: the new button style Image only draws just the color, image and text, without frame or marks, and images can be fitted whole instead of filling the element.
 - Stage plan: subgroups in a sidebar on the right. Select fixtures and click + to save them as a subgroup of the last clicked group, double-click to rename, click to select its fixtures again. The sidebar shows in EDIT and BLIND, can be collapsed, and a setting under Display shows it in LIVE too.
 
 ### Fixed

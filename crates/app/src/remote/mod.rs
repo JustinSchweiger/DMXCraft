@@ -305,6 +305,23 @@ fn rgb_hex(c: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 
+/// The On look of a button (the fields that differ from the off look), or
+/// null.
+fn on_look_json(show: &dmxcraft_core::Show, i: &dmxcraft_core::touch::TouchItem) -> Value {
+    if i.kind != dmxcraft_core::touch::TouchKind::Button || i.on.is_empty() {
+        return Value::Null;
+    }
+    let o = i.in_state(true);
+    json!({
+        "label": label_with_glyphs(&display_label(show, &o)),
+        "own_label": !o.label.is_empty(),
+        "color": o.color.map(rgb_hex),
+        "text_color": o.text_color.map(rgb_hex),
+        "image": o.image,
+        "text_size": o.text_size,
+    })
+}
+
 /// Pages and elements for the web app (without image data).
 fn layout_json(e: &Engine, settings: &Settings) -> String {
     let show = e.show();
@@ -332,6 +349,8 @@ fn layout_json(e: &Engine, settings: &Settings) -> String {
                         "style": i.style,
                         "long_press": i.long_press,
                         "horizontal": i.horizontal,
+                        "image_fit": i.image_fit,
+                        "on": on_look_json(show, i),
                     })
                 })
                 .collect();

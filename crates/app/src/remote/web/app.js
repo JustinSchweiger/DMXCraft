@@ -382,6 +382,15 @@ function cover(img, r, alpha) {
   g.restore();
 }
 
+function contain(img, r, alpha) {
+  const s = Math.min(r.w / img.naturalWidth, r.h / img.naturalHeight);
+  const w = img.naturalWidth * s, h = img.naturalHeight * s;
+  g.save();
+  g.globalAlpha = alpha;
+  g.drawImage(img, r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h);
+  g.restore();
+}
+
 function hexRgb(h) {
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 }
@@ -642,6 +651,8 @@ function draw() {
 }
 
 function paintItem(i, r, hot) {
+  // switched-on button with its own On look
+  if (i.on && i.kind === "button" && state && state.on.includes(i.id)) i = { ...i, ...i.on };
   const base = i.color;
   const label = i.label || "";
   const auto = i.kind === "label" ? clamp(r.h * 0.42, 13, 48) : clamp(Math.min(r.w, r.h) * 0.16, 11, 22);
@@ -655,7 +666,7 @@ function paintItem(i, r, hot) {
     case "button": {
       const on = i.kind === "button" && state && state.on.includes(i.id);
       const style = i.kind === "button" ? (i.style || "normal") : "normal";
-      let fill = base || (i.kind === "button" ? th.raised : null);
+      let fill = base || (i.kind === "button" && style !== "image" ? th.raised : null);
       if (style === "outline") fill = on ? accent : null;
       // rund: Kreis in der Mitte des Elements
       const round = style === "round";
@@ -670,7 +681,11 @@ function paintItem(i, r, hot) {
         g.fillStyle = th.raised; rr(sh.x, sh.y, sh.w, sh.h, rad); g.fill();
       }
       const img = image(i.image);
-      if (img) cover(img, { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, hot ? 0.7 : 1);
+      if (img) {
+        const ir = { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 };
+        if (i.image_fit === "fit") contain(img, ir, hot ? 0.7 : 1);
+        else cover(img, ir, hot ? 0.7 : 1);
+      }
       const ledColor = i.color ? "#3fb950" : accent;
       if (i.kind === "button" && style === "outline") {
         g.strokeStyle = accent; g.lineWidth = 2;
@@ -690,7 +705,7 @@ function paintItem(i, r, hot) {
           g.fillStyle = "#ffffff"; g.beginPath();
           g.arc(on ? t.x + t.w - tr : t.x + tr, t.y + tr, tr - 3, 0, Math.PI * 2); g.fill();
         }
-      } else if (i.kind === "button") {
+      } else if (i.kind === "button" && style !== "image") {
         if (on) {
           g.strokeStyle = "#ffffff"; g.lineWidth = 3;
           rr(sh.x + 1.5, sh.y + 1.5, sh.w - 3, sh.h - 3, Math.max(rad - 1, 0));
