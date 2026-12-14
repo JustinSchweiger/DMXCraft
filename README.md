@@ -13,6 +13,7 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-555)
 ![Rust](https://img.shields.io/badge/rust-1.89%2B-orange?logo=rust)
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
 
 [Download](https://github.com/JustinSchweiger/DMXCraft/releases/latest) ·
 [Features](#features) ·
