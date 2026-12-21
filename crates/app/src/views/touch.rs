@@ -1192,7 +1192,7 @@ impl TouchView {
                     .page(page)
                     .map_or((None, None), |p| (p.background_color, p.background));
                 form(ui, "touch_page", |f| {
-                    f.row(t("Background"), |ui| {
+                    f.tall_row(t("Background"), |ui| {
                         swatch_row(ui, &mut bg, true);
                     });
                     f.row(t("Image"), |ui| {
@@ -1270,7 +1270,7 @@ impl TouchView {
             .and_then(|i| i.color);
         let mut c = first_color;
         form(ui, "touch_multi", |f| {
-            f.row(t("Color"), |ui| {
+            f.tall_row(t("Color"), |ui| {
                 if swatch_row(ui, &mut c, true) {
                     if let Some(p) = cx.engine.show_mut().touch.page_mut(page) {
                         for i in p.items.iter_mut().filter(|i| ids.contains(&i.id)) {
@@ -1420,10 +1420,10 @@ impl TouchView {
                 f.row(t("Text size"), |ui| {
                     ui.add(text_size_value(&mut item.text_size));
                 });
-                f.row(t("Text colour"), |ui| {
+                f.tall_row(t("Text colour"), |ui| {
                     swatch_row(ui, &mut item.text_color, true);
                 });
-                f.row(t("Color"), |ui| {
+                f.tall_row(t("Color"), |ui| {
                     swatch_row(ui, &mut item.color, true);
                 });
                 if matches!(item.kind, TouchKind::Button | TouchKind::Label) {
@@ -1700,6 +1700,8 @@ pub(crate) fn on_look_rows(
     pick_img: &mut bool,
 ) {
     const RESET_W: f32 = 28.0;
+    // room for the reset arrow
+    let reset = |set: bool| if set { RESET_W + theme::SP_S } else { 0.0 };
     f.row(t("Label"), |ui| {
         ui.horizontal(|ui| {
             let mut l = on.label.clone().unwrap_or_else(|| off.label.to_string());
@@ -1727,10 +1729,11 @@ pub(crate) fn on_look_rows(
             on.text_size = None;
         }
     });
-    f.row(t("Text colour"), |ui| {
-        ui.horizontal(|ui| {
+    f.tall_row(t("Text colour"), |ui| {
+        ui.horizontal_top(|ui| {
             let mut c = on.text_color.or(off.text_color);
-            if swatch_row(ui, &mut c, false) {
+            let room = ui.available_width() - reset(on.text_color.is_some());
+            if swatches(ui, &mut c, false, room) {
                 on.text_color = c;
             }
             if like_off(ui, on.text_color.is_some()) {
@@ -1738,10 +1741,11 @@ pub(crate) fn on_look_rows(
             }
         });
     });
-    f.row(t("Color"), |ui| {
-        ui.horizontal(|ui| {
+    f.tall_row(t("Color"), |ui| {
+        ui.horizontal_top(|ui| {
             let mut c = on.color.or(off.color);
-            if swatch_row(ui, &mut c, false) {
+            let room = ui.available_width() - reset(on.color.is_some());
+            if swatches(ui, &mut c, false, room) {
                 on.color = c;
             }
             if like_off(ui, on.color.is_some()) {
@@ -1769,10 +1773,30 @@ pub(crate) fn on_look_rows(
 }
 
 pub(crate) fn swatch_row(ui: &mut Ui, value: &mut Option<[u8; 3]>, allow_none: bool) -> bool {
+    let width = ui.available_width();
+    swatches(ui, value, allow_none, width)
+}
+
+/// Color swatches in lines of at most `width`.
+fn swatches(ui: &mut Ui, value: &mut Option<[u8; 3]>, allow_none: bool, width: f32) -> bool {
+    const S: f32 = 16.0;
+    const SPACE: f32 = 3.0;
     let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(3.0, 3.0);
-        const S: f32 = 16.0;
+    // Reserve the real height of all lines: a wrapping layout is centered in
+    // its form row like a single line and would run into the next row.
+    let count = COLORS.len() + 1 + usize::from(allow_none);
+    let fit = ((width + SPACE) / (S + SPACE)).floor();
+    let per_line = (fit.max(1.0) as usize).min(count);
+    let lines = count.div_ceil(per_line);
+    let length = |n: usize| n as f32 * (S + SPACE) - SPACE;
+    let size = vec2(length(per_line), length(lines));
+    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
+    // (a little wider, so that rounding does not wrap early)
+    let area = area.with_max_x(area.right() + 1.0);
+    let layout = Layout::left_to_right(Align::Min).with_main_wrap(true);
+    let mut line = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(layout));
+    line.scope(|ui| {
+        ui.spacing_mut().item_spacing = vec2(SPACE, SPACE);
         if allow_none {
             let (r, resp) = ui.allocate_exact_size(vec2(S, S), Sense::click());
             let p = ui.painter();
@@ -2114,6 +2138,73 @@ mod tests {
         let page = &e.show().touch.pages[0];
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].control, Some(Control::Blackout));
+    }
+
+    /// The color swatches need two lines in the edit bar: they stay within
+    /// their row and clear of the rows above and below.
+    #[test]
+    fn swatches_stay_in_their_row() {
+        for (width, allow_none) in [(300.0, true), (300.0, false), (260.0, true), (700.0, true)] {
+            let ctx = egui::Context::default();
+            theme::apply(&ctx);
+            let mut rows: Vec<Rect> = Vec::new();
+            let mut drawn: Vec<Rect> = Vec::new();
+            for _ in 0..3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 600.0))),
+                    ..Default::default()
+                };
+                rows.clear();
+                let mut out = ctx.run_ui(input, |ui| {
+                    form(ui, "swatches", |f| {
+                        for k in 0..4 {
+                            if k == 1 || k == 2 {
+                                f.tall_row("Row", |ui| {
+                                    swatch_row(ui, &mut None, allow_none);
+                                    rows.push(ui.min_rect());
+                                });
+                            } else {
+                                f.row("Row", |ui| {
+                                    icon_picker(ui, k, &mut None);
+                                    rows.push(ui.min_rect());
+                                });
+                            }
+                        }
+                    });
+                });
+                out.textures_delta.clear();
+                // the swatches themselves (16 × 16)
+                drawn = out
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        Shape::Rect(r) if r.rect.size() == vec2(16.0, 16.0) => Some(r.rect),
+                        _ => None,
+                    })
+                    .collect();
+            }
+            for pair in rows.windows(2) {
+                let gap = pair[1].top() - pair[0].bottom();
+                assert!(gap >= 4.0, "gap of {gap} at a width of {width}");
+                // no empty space around two lines (three in a narrow window)
+                let most = if width < 300.0 { 54.0 } else { 36.0 };
+                let height = pair[1].height();
+                assert!(height <= most, "row of {height} at a width of {width}");
+            }
+            assert_eq!(
+                drawn.len(),
+                2 * (COLORS.len() + 1 + usize::from(allow_none))
+            );
+            for r in drawn {
+                assert!(
+                    rows[1..3]
+                        .iter()
+                        .any(|row| row.expand(0.5).contains_rect(r)),
+                    "swatch outside its row at a width of {width}"
+                );
+                assert!(r.right() <= width);
+            }
+        }
     }
 
     #[test]

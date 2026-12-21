@@ -453,6 +453,20 @@ impl Form<'_> {
         r
     }
 
+    /// Row for content of several lines: it starts at the top and the row
+    /// gets exactly its height. (Centered as in [`Self::row`] it would be
+    /// placed like a single line and run into the next row.)
+    pub fn tall_row<R>(&mut self, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+        self.ui
+            .label(egui::RichText::new(label).color(theme::text_dim()));
+        let r = self
+            .ui
+            .with_layout(Layout::left_to_right(Align::Min), |ui| add(ui))
+            .inner;
+        self.ui.end_row();
+        r
+    }
+
     /// Row without a label (e.g. error message below the fields).
     pub fn note(&mut self, add: impl FnOnce(&mut Ui)) {
         self.ui.label("");

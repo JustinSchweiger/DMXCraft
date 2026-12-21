@@ -1706,10 +1706,10 @@ fn pad_look_rows(
     f.row(t("Text size"), |ui| {
         ui.add(text_size_value(&mut pad.text_size));
     });
-    f.row(t("Text colour"), |ui| {
+    f.tall_row(t("Text colour"), |ui| {
         swatch_row(ui, &mut pad.text_color, true);
     });
-    f.row(t("Color"), |ui| {
+    f.tall_row(t("Color"), |ui| {
         swatch_row(ui, &mut pad.color, true);
     });
     f.row(t("Icon"), |ui| {

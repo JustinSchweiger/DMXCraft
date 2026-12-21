@@ -14,6 +14,7 @@ The release page and the update dialog in the app show these notes.
 
 ### Fixed
 - MIDI, touch remote and OSC keep working while the DMXCraft window is minimized.
+- Touch and sound pads: the color swatches in the properties no longer touch the Icon row below them.
 - The window no longer opens tiny after DMXCraft was closed while minimized.
 
 ## v1.8.0 - 2026-12-09
