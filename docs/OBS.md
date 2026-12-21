@@ -21,8 +21,9 @@ server (obs-websocket 5). Video blocks reach OBS in one of two ways
 2. In DMXCraft: *Edit → Settings → OBS*, turn on “Connect to OBS”, enter the
    address (`localhost` if OBS runs on the same computer), port and password.
    The data is saved with the show.
-3. The connection state is shown in the settings and as “OBS” in the title
-   bar (green = connected, red = disconnected; a click opens the settings).
+3. The connection state is shown in the settings and in the list of the status
+   dot in the title bar (hover or click it). Without a connection the dot is
+   amber; a click on the OBS row opens the settings.
    DMXCraft reconnects every few seconds after a drop.
 
 ## Browser source

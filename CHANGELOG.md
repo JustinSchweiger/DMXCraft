@@ -12,6 +12,10 @@ The release page and the update dialog in the app show these notes.
 - Touch: Stream Deck pages with a fixed key grid (2 x 3, 2 x 4, 3 x 5, 4 x 8 or your own). Click an empty key to add a button, drag keys to swap them, or fill the page with the scenes of a bank. Keys can change to another page, and the dials of the Stream Deck + control master, volume and other faders.
 - Touch remote: Stream Deck pages are not offered on phones and tablets unless you switch on In web remote in the settings of the page.
 
+### Changed
+- Title bar: one status dot replaces the load bar and the OBS label. Hover over it to see output, load and every connected feature (OBS, Stream Deck, MIDI, touch remote, OSC and so on); click it to keep the list open and get to the settings of a feature. It turns amber when something that is switched on does not work and red when the output fails.
+- What's new: additions, changes and fixes have their own colored mark, and the part of the program an entry is about stands out. The window is larger and shows one version at a time, the newest first; the others are in a list on the left.
+
 ### Fixed
 - MIDI, touch remote and OSC keep working while the DMXCraft window is minimized.
 - Touch and sound pads: the color swatches in the properties no longer touch the Icon row below them.

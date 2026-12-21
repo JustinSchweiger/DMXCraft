@@ -15,6 +15,7 @@ use crate::history::{History, Snapshot};
 use crate::settings::Settings;
 use crate::settings_window::{SettingsCx, SettingsWindow};
 use crate::state::{AppState, Mode, ProgrammerMode};
+use crate::titlebar::status::{Link, LinkState};
 use crate::titlebar::{self, MenuAction, TitleInfo, UpdateBadge};
 use crate::ui::theme;
 use crate::ui::widgets::{form, text_field, Dialog, Toggle};
@@ -72,6 +73,10 @@ pub struct DmxCraftApp {
     about_open: bool,
     /// Changelog dialog: for the available update or of this version.
     changes_open: Option<Changes>,
+    /// It was already shown in the last frame.
+    changes_shown: bool,
+    /// Version chosen in it.
+    changes_version: usize,
     /// Open system dialog (Open / Save as).
     file_dialog: Option<file_dialog::Pending>,
     /// Open system dialog of “Export patch list”.
@@ -203,6 +208,8 @@ impl DmxCraftApp {
             settings_window: SettingsWindow::default(),
             about_open: false,
             changes_open: None,
+            changes_shown: false,
+            changes_version: 0,
             live_split: None,
             live_area: egui::Vec2::ZERO,
             live_screen: (0.0, None),
@@ -561,8 +568,9 @@ impl DmxCraftApp {
             MenuAction::AudioMaster(v) => self.state.audio.set_master(v),
             MenuAction::AudioMute => self.state.audio.mute = !self.state.audio.mute,
             MenuAction::MissingAudio => self.state.missing.open = true,
-            MenuAction::Obs => {
-                self.settings_window.tab = crate::settings_window::Tab::Obs;
+            MenuAction::SettingsTab(tab) => {
+                self.usb_ports = dmxcraft_output::list_devices();
+                self.settings_window.tab = tab;
                 self.settings_open = true;
             }
             MenuAction::AudioFade => {
@@ -759,6 +767,106 @@ impl DmxCraftApp {
             OutputStatus::Stopped => (0.0, (t("Output stopped").into(), theme::text_dim())),
         };
         (self.display_name(&e), fps, status, e.blackout())
+    }
+
+    /// Features in use and how they are doing (status spot of the title
+    /// bar). What is switched off is left out.
+    fn links(&self) -> Vec<Link> {
+        use crate::settings_window::Tab;
+        use dmxcraft_output::streamdeck::DeckState;
+        use LinkState::{Idle, Ok, Problem};
+        let mut out = Vec::new();
+        let connected = || t("Connected").to_string();
+        let (obs, deck_pages) = {
+            let e = Self::lock(&self.engine);
+            let show = e.show();
+            let pages = show.touch.pages.iter().any(|p| p.deck.is_some());
+            (show.obs.enabled, pages)
+        };
+        if obs {
+            let (text, state) = match self.state.obs.status() {
+                crate::obs::Status::Connected => (connected(), Ok),
+                crate::obs::Status::Failed(e) if !e.is_empty() => (e, Problem),
+                _ => (t("not reachable").to_string(), Problem),
+            };
+            out.push(Link::new("OBS", text, state, Tab::Obs));
+        }
+        for d in &self.state.decks {
+            let (text, state) = match &d.info.state {
+                DeckState::Connected => (connected(), Ok),
+                DeckState::Error(e) => (e.clone(), Problem),
+                DeckState::Found if deck_pages => (t("Connecting …").to_string(), Idle),
+                DeckState::Found => (t("not used").to_string(), Idle),
+            };
+            out.push(Link::new(d.info.model.name, text, state, Tab::StreamDeck));
+        }
+        let midi = &self.mapper.midi.input_names;
+        for name in midi {
+            out.push(Link::new(name.clone(), connected(), Ok, Tab::Midi));
+        }
+        for d in &self.settings.midi_devices {
+            if !midi.contains(&d.input) {
+                let text = t("Not connected");
+                out.push(Link::new(d.input.clone(), text, Idle, Tab::Midi));
+            }
+        }
+        match &self.remote.status {
+            crate::remote::RemoteStatus::Off => {}
+            crate::remote::RemoteStatus::Running(_) => {
+                let text = match self.remote.clients {
+                    0 => t("no device").to_string(),
+                    1 => t("1 device").to_string(),
+                    n => tr!("{n} devices", n = n),
+                };
+                out.push(Link::new(t("Touch remote"), text, Ok, Tab::Remote));
+            }
+            crate::remote::RemoteStatus::Error(e) => {
+                out.push(Link::new(
+                    t("Touch remote"),
+                    e.clone(),
+                    Problem,
+                    Tab::Remote,
+                ));
+            }
+        }
+        for (name, status) in [
+            ("OSC", &self.sync.osc_status),
+            (t("Art-Net timecode"), &self.sync.artnet_status),
+            ("Ableton Link", &self.sync.link_status),
+        ] {
+            let (text, state) = match status {
+                crate::sync::ListenStatus::Off => continue,
+                crate::sync::ListenStatus::Listening(_) => (t("ready").to_string(), Ok),
+                crate::sync::ListenStatus::Error(e) => (e.clone(), Problem),
+            };
+            out.push(Link::new(name, text, state, Tab::Sync));
+        }
+        match &self.mcp.status {
+            crate::mcp::McpStatus::Off => {}
+            crate::mcp::McpStatus::Running(_) => {
+                out.push(Link::new(t("AI assistant (MCP)"), t("ready"), Ok, Tab::Ai));
+            }
+            crate::mcp::McpStatus::Error(e) => {
+                out.push(Link::new(
+                    t("AI assistant (MCP)"),
+                    e.clone(),
+                    Problem,
+                    Tab::Ai,
+                ));
+            }
+        }
+        {
+            use crate::discord::Status;
+            let (text, state) = match self.discord.status() {
+                Status::Off => return out,
+                Status::Connected(_) => (connected(), Ok),
+                Status::Connecting => (t("Connecting …").to_string(), Idle),
+                Status::NotRunning => (t("not running").to_string(), Idle),
+                Status::Error(e) => (e, Idle),
+            };
+            out.push(Link::new("Discord", text, state, Tab::Discord));
+        }
+        out
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -992,6 +1100,7 @@ impl DmxCraftApp {
     /// or for the installed version (Help → “What's new”).
     fn changes_dialog(&mut self, ctx: &egui::Context) {
         let Some(kind) = self.changes_open else {
+            self.changes_shown = false;
             return;
         };
         let release = match (kind, self.updater.state()) {
@@ -1011,7 +1120,7 @@ impl DmxCraftApp {
                 r.url.clone(),
             ),
             None => {
-                installed = installed_changes();
+                installed = crate::changelog::installed();
                 (
                     t("What's new").to_string(),
                     installed.as_slice(),
@@ -1020,7 +1129,16 @@ impl DmxCraftApp {
             }
         };
         let mut open = true;
-        let mut dialog = Dialog::new(&title).id("changes").width(520.0).height(340.0);
+        // large, the entries are long; smaller on small screens
+        let room = ctx.content_rect().size() - egui::vec2(100.0, 180.0);
+        let size = egui::vec2(980.0, 600.0)
+            .min(room)
+            .max(egui::vec2(360.0, 200.0));
+        let mut dialog = Dialog::new(&title)
+            .id("changes")
+            .width(size.x)
+            .height(size.y)
+            .flush();
         dialog = match &release {
             Some(r) if r.install == InstallKind::Browser => {
                 dialog.cancel(t("Later")).primary(t("Open download page"))
@@ -1028,21 +1146,13 @@ impl DmxCraftApp {
             Some(_) => dialog.cancel(t("Later")).primary(t("Install")),
             None => dialog.cancel(t("Close")),
         };
+        // always open at the newest version, not where it was scrolled last
+        let opened = !std::mem::replace(&mut self.changes_shown, true);
+        let selected = &mut self.changes_version;
         let result = dialog.show(ctx, &mut open, |ui, _| {
-            egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    if sections.iter().all(|s| s.is_empty()) {
-                        ui.label(
-                            egui::RichText::new(t("No notes for this version."))
-                                .color(theme::text_dim()),
-                        );
-                    } else {
-                        crate::changelog::show(ui, sections);
-                    }
-                    ui.add_space(theme::SP_M);
-                    ui.hyperlink_to(t("All releases on GitHub"), &page);
-                });
+            crate::changelog::browser(ui, size, sections, selected, opened, |ui| {
+                ui.hyperlink_to(t("All releases on GitHub"), &page);
+            });
         });
         if result.clicked(1) {
             self.updater.install(ctx.clone());
@@ -1064,12 +1174,6 @@ enum Changes {
 }
 
 const REPO_URL: &str = "https://github.com/JustinSchweiger/DMXCraft";
-
-/// Changelog of this build: the installed version and the ones before. A
-/// developer build also has the changes that are not released yet.
-fn installed_changes() -> Vec<crate::changelog::Section> {
-    crate::changelog::parse(crate::changelog::EMBEDDED)
-}
 
 /// Size of the window at the first start.
 pub const WINDOW_SIZE: [f32; 2] = [1440.0, 900.0];
@@ -1238,7 +1342,7 @@ impl eframe::App for DmxCraftApp {
             .state
             .current_message()
             .map(|(m, e)| (m.to_string(), e));
-        let obs_enabled = Self::lock(&self.engine).show().obs.enabled;
+        let links = self.links();
         let tabs: Vec<Mode> = Mode::TABS
             .into_iter()
             .filter(|&m| self.settings.tab_visible(m))
@@ -1267,7 +1371,7 @@ impl eframe::App for DmxCraftApp {
                 limit: self.state.audio.limit,
             },
             missing_audio: self.state.missing.files.len(),
-            obs: obs_enabled.then(|| self.state.obs.status() == crate::obs::Status::Connected),
+            links: &links,
         };
         let mut actions = Vec::new();
         egui::Panel::top("titlebar")
@@ -1661,7 +1765,8 @@ impl eframe::App for DmxCraftApp {
             self.save_settings();
         }
         if std::mem::take(&mut self.state.obs_settings_request) {
-            self.apply_menu(&ctx, MenuAction::Obs);
+            let tab = crate::settings_window::Tab::Obs;
+            self.apply_menu(&ctx, MenuAction::SettingsTab(tab));
         }
         if let Some(undo) = self.state.history_request.take() {
             self.apply_menu(

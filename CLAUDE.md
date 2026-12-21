@@ -26,7 +26,7 @@ crates/mcp     MCP server (AI assistant): tools.rs, protocol.rs, server.rs, brid
 crates/app     user interface
   src/ui/        design system: theme.rs (tokens), widgets/ (Fader, SceneCard, …)
   src/views/     views, one type with `impl View` each (control/, setup/, windows.rs)
-  src/titlebar.rs  custom title bar + main menu; src/settings.rs program settings
+  src/titlebar.rs  custom title bar + main menu, titlebar/status.rs = status spot (output, load, links); src/settings.rs program settings
   src/state.rs   shared UI state (AppState)
   src/i18n/      translation: English source, German in de.rs
   src/viz/       3D visualizer (wgpu): render.rs, shader.wgsl, rig.rs, panels.rs, gltf_import.rs – docs/VISUALIZER.md

@@ -525,6 +525,8 @@ pub fn ink(c: Color32) -> Color32 {
 pub const DANGER: Color32 = Color32::from_rgb(0xef, 0x44, 0x55);
 pub const OK: Color32 = Color32::from_rgb(0x34, 0xd3, 0x99);
 pub const WARN: Color32 = Color32::from_rgb(0xfb, 0xbf, 0x24);
+/// Neutral information (fixes in the changelog).
+pub const INFO: Color32 = Color32::from_rgb(0x5b, 0xa7, 0xff);
 /// Stream Deck keys: always dark, whatever the theme – they are small
 /// displays next to the desk and must not dazzle.
 pub const KEY_BG: Color32 = Color32::BLACK;

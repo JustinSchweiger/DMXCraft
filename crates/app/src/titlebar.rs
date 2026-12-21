@@ -3,6 +3,8 @@
 //! buttons on the right. Empty area: drag = move window, double-click =
 //! maximize.
 
+pub mod status;
+
 use crate::i18n::t;
 use eframe::egui::{self, Color32, Sense, ViewportCommand};
 
@@ -43,8 +45,8 @@ pub struct TitleInfo<'a> {
     pub audio: AudioInfo,
     /// Number of missing audio files (red exclamation mark).
     pub missing_audio: usize,
-    /// OBS connection (only when enabled): connected?
-    pub obs: Option<bool>,
+    /// Features in use and their state.
+    pub links: &'a [status::Link],
     /// Tabs shown in the title bar (in this order).
     pub tabs: &'a [Mode],
 }
@@ -110,8 +112,8 @@ pub enum MenuAction {
     AudioFade,
     /// “Missing audio files” window.
     MissingAudio,
-    /// Settings, “OBS” tab.
-    Obs,
+    /// Open the settings at this tab.
+    SettingsTab(crate::settings_window::Tab),
     /// Keyboard or MIDI mapping on/off.
     Mapping(dmxcraft_core::mapping::MapKind),
     About,
@@ -284,28 +286,11 @@ pub fn show(ui: &mut egui::Ui, info: &TitleInfo<'_>, mode: &mut Mode) -> Vec<Men
                 }
             }
             ui.add_space(theme::SP_XS);
-            load_meter(ui, info);
-            ui.add_space(theme::SP_M);
+            status::show(ui, info, &mut actions);
+            ui.add_space(theme::SP_S);
             audio_control(ui, info.audio, &mut actions);
             if info.missing_audio > 0 {
                 missing_alert(ui, info.missing_audio, &mut actions);
-            }
-            if let Some(ok) = info.obs {
-                ui.add_space(theme::SP_S);
-                let color = if ok { theme::OK } else { theme::DANGER };
-                let r = ui
-                    .add(
-                        egui::Button::new(egui::RichText::new("OBS").color(color).strong())
-                            .frame(false),
-                    )
-                    .on_hover_text(if ok {
-                        t("OBS connected")
-                    } else {
-                        t("OBS not connected")
-                    });
-                if r.clicked() {
-                    actions.push(MenuAction::Obs);
-                }
             }
             if let Some((msg, err)) = info.message {
                 ui.separator();
@@ -475,51 +460,6 @@ fn audio_control(ui: &mut egui::Ui, a: AudioInfo, actions: &mut Vec<MenuAction>)
             actions.push(MenuAction::AudioMaster(1.0));
         }
     });
-}
-
-/// Load display: status dot of the output and bar.
-fn load_meter(ui: &mut egui::Ui, info: &TitleInfo<'_>) {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(96.0, 18.0), Sense::hover());
-    let p = ui.painter();
-    p.circle_filled(
-        egui::pos2(rect.left() + 5.0, rect.center().y),
-        4.0,
-        info.status.1,
-    );
-    p.text(
-        egui::pos2(rect.left() + 14.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        t("LOAD"),
-        theme::heading_font(),
-        theme::text_dim(),
-    );
-    let bar = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + 52.0, rect.center().y - 4.0),
-        egui::pos2(rect.right(), rect.center().y + 4.0),
-    );
-    p.rect_filled(bar, 2.0, theme::raised());
-    let l = info.load.clamp(0.0, 1.0);
-    let color = if info.load > 0.85 {
-        theme::DANGER
-    } else if info.load > 0.6 {
-        theme::WARN
-    } else {
-        theme::OK
-    };
-    if l > 0.0 {
-        let fill = egui::Rect::from_min_size(
-            bar.min,
-            egui::vec2((bar.width() * l).max(2.0), bar.height()),
-        );
-        p.rect_filled(fill, 2.0, color);
-    }
-    resp.on_hover_text(tr!(
-        "{status}\n{output} · {fps} fps · load {load} %",
-        status = info.status.0,
-        output = t(info.output.label()),
-        fps = format!("{:.0}", info.fps),
-        load = format!("{:.0}", info.load * 100.0),
-    ));
 }
 
 fn main_menu(ui: &mut egui::Ui, info: &TitleInfo<'_>, actions: &mut Vec<MenuAction>) {

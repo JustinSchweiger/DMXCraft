@@ -67,9 +67,14 @@ Fonts: `FS_CAPTION=10.5` (section titles, UPPER CASE), `FS_BODY=13`,
 * **Custom title bar** (`titlebar.rs`, window without an operating system
   bar): menu on the left (File, Edit, View, Tools, Mappings, Help) · modes
   Setup/Control/Touch/Sound; in the middle “DMXCraft · show name” (= file
-  name, `*` for unsaved changes); on the right the load bar “LOAD” (status
-  dot, details in the tooltip), lock button, window buttons. No fps or
+  name, `*` for unsaved changes); on the right the status spot
+  (`titlebar/status.rs`), lock button, window buttons. No fps or
   fixture/scene counts.
+* **Status spot:** one dot for everything that runs in the background – no
+  labels of their own for single features. Output, load and the features in use
+  are listed on hover and click. A new connection adds a `Link` in
+  `DmxCraftApp::links`; amber (`Problem`) only when something that is switched
+  on does not work.
 * **No status bar.** Short messages (`AppState::info/error`) appear on the
   right of the title bar and fade out after 5 s (errors 10 s); update notices
   too.
