@@ -19,7 +19,8 @@ crates/core    data model (show, patch, scenes, zones, groups) + engine – no I
                heads.rs = fixtures with several heads (layout, recognition, head fixtures)
 crates/output  DmxOutput trait, output thread, backends: devices.rs = one interface per
                universe (own thread, driver from the key); open_dmx.rs, enttec_pro.rs,
-               vm116.rs, udmx.rs = USB; network.rs = Art-Net / sACN
+               vm116.rs, udmx.rs = USB; network.rs = Art-Net / sACN; streamdeck.rs = Elgato
+               Stream Deck driver; hid.rs = the only access to hidapi
 crates/ofl     Open Fixture Library / QLC+ converters + embedded library (data/)
 crates/mcp     MCP server (AI assistant): tools.rs, protocol.rs, server.rs, bridge.rs – docs/MCP.md
 crates/app     user interface
@@ -30,6 +31,8 @@ crates/app     user interface
   src/i18n/      translation: English source, German in de.rs
   src/viz/       3D visualizer (wgpu): render.rs, shader.wgsl, rig.rs, panels.rs, gltf_import.rs – docs/VISUALIZER.md
   src/sound.rs   playback of the SOUND tab (players, pads), view in views/sound.rs – docs/SOUND.md
+  src/stream_deck.rs  Stream Deck pages on the devices; look.rs = key drawing, render.rs = off-screen
+                 images; editor in views/touch/deck.rs – docs/STREAM-DECK.md
   src/obs.rs     OBS integration (obs-websocket 5): video blocks, OBS actions – docs/OBS.md
   src/discord.rs  Discord Rich Presence over the local Discord client – docs/DISCORD.md
   src/video_out.rs  video output page for an OBS browser source (follows the timeline clock)

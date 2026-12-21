@@ -14,6 +14,7 @@ use std::collections::{HashMap, HashSet};
 use dmxcraft_core::mapping::{
     ButtonMode, Control, Input, MapKind, Mapping, MidiMessage, SceneTarget,
 };
+use dmxcraft_core::touch::DeckTarget;
 use dmxcraft_core::{Engine, SceneId, Show, ZoneId};
 use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke, StrokeKind};
 
@@ -570,6 +571,17 @@ pub fn describe(show: &Show, c: &Control) -> (String, String) {
             },
         ),
         Control::StopAll => (t("Global").to_string(), t("Stop all scenes").to_string()),
+        Control::DeckPage { target } => (
+            t("Stream Deck").to_string(),
+            match target {
+                DeckTarget::Next => t("Next page").to_string(),
+                DeckTarget::Previous => t("Previous page").to_string(),
+                DeckTarget::Page { id } => show
+                    .touch
+                    .page(*id)
+                    .map_or_else(t_deleted, |p| p.name.clone()),
+            },
+        ),
         Control::Ui { .. } => (t("Interface").to_string(), t("UI element").to_string()),
         Control::Group { id } => (
             t("Group").to_string(),
@@ -707,7 +719,10 @@ pub(crate) fn is_on(e: &Engine, st: &AppState, states: &HashMap<u64, bool>, m: &
             !set.is_empty() && st.selected == set
         }
         Control::Channel { channel } => e.live().get(channel).is_some_and(|v| *v > 0),
-        Control::BankStep { .. } | Control::StopAll => false,
+        Control::DeckPage {
+            target: DeckTarget::Page { id },
+        } => st.decks.iter().any(|d| d.page == Some(*id)),
+        Control::BankStep { .. } | Control::StopAll | Control::DeckPage { .. } => false,
     }
 }
 
@@ -800,6 +815,11 @@ fn fire(
         Control::StopAll => {
             if pressed {
                 e.release_all();
+            }
+        }
+        Control::DeckPage { target } => {
+            if pressed {
+                st.deck_goto = Some(*target);
             }
         }
         Control::AudioMaster => match m.mode {

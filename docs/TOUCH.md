@@ -72,7 +72,7 @@ channels), plus duplicate, delete and color.
 
 Pages:
 
-* add with “+”,
+* add with “+” (a free page or a [Stream Deck page](STREAM-DECK.md)),
 * rename with a double-click,
 * delete with a right-click.
 

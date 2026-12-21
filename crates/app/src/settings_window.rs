@@ -32,6 +32,7 @@ pub enum Tab {
     Startup,
     Outputs,
     Midi,
+    StreamDeck,
     Audio,
     Obs,
     Sync,
@@ -41,12 +42,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 11] = [
+    const ALL: [Tab; 12] = [
         Tab::General,
         Tab::Customize,
         Tab::Startup,
         Tab::Outputs,
         Tab::Midi,
+        Tab::StreamDeck,
         Tab::Audio,
         Tab::Obs,
         Tab::Sync,
@@ -62,6 +64,7 @@ impl Tab {
             Tab::Startup => t("Start"),
             Tab::Outputs => t("Outputs"),
             Tab::Midi => t("MIDI"),
+            Tab::StreamDeck => t("Stream Deck"),
             Tab::Audio => t("Audio"),
             Tab::Obs => t("OBS"),
             Tab::Sync => t("Sync"),
@@ -78,6 +81,7 @@ impl Tab {
             Tab::Startup => Icon::Play,
             Tab::Outputs => Icon::Levels,
             Tab::Midi => Icon::Midi,
+            Tab::StreamDeck => Icon::StreamDeck,
             Tab::Audio => Icon::SpeakerHigh,
             Tab::Obs => Icon::Camera,
             Tab::Sync => Icon::Clock,
@@ -122,6 +126,7 @@ pub struct SettingsCx<'a> {
     /// Detected MIDI inputs and outputs.
     pub midi_inputs: &'a [String],
     pub midi_outputs: &'a [String],
+    pub decks: &'a [crate::stream_deck::DeckStatus],
     pub obs: &'a crate::obs::Obs,
     pub sync: &'a crate::sync::Sync,
     pub discord: &'a crate::discord::Discord,
@@ -174,6 +179,9 @@ impl SettingsWindow {
                             }
                             Tab::Midi => {
                                 midi(ui, cx.settings, cx.midi_inputs, cx.midi_outputs, &mut ch)
+                            }
+                            Tab::StreamDeck => {
+                                stream_deck(ui, cx.settings, cx.engine, cx.decks, &mut ch)
                             }
                             Tab::Audio => audio(ui, cx.settings, &mut ch),
                             Tab::Obs => obs(ui, cx.engine, cx.obs),
@@ -1215,6 +1223,98 @@ fn midi(
     if let Some(i) = remove {
         s.midi_devices.remove(i);
         ch.save = true;
+    }
+}
+
+/// Stream Decks: on/off, connected devices and their brightness.
+fn stream_deck(
+    ui: &mut Ui,
+    s: &mut Settings,
+    e: &Engine,
+    decks: &[crate::stream_deck::DeckStatus],
+    ch: &mut SettingsChanges,
+) {
+    use dmxcraft_output::streamdeck::DeckState;
+    section(ui, t("Stream Deck"));
+    ch.save |= ui
+        .add(Toggle::new(
+            &mut s.stream_deck_enabled,
+            t("Use connected Stream Decks"),
+        ))
+        .changed();
+    hint(
+        ui,
+        t("Shows the Stream Deck pages of the show (Touch tab, “+”). Without such a page the device is left alone. Close Elgato's Stream Deck program first – both would draw on the keys."),
+    );
+    ui.add_space(theme::SP_S);
+    if !s.stream_deck_enabled {
+        return;
+    }
+    if decks.is_empty() {
+        hint(ui, t("No Stream Deck found."));
+        return;
+    }
+    let touch = &e.show().touch;
+    let any_page = touch.pages.iter().any(|p| p.deck.is_some());
+    for d in decks {
+        egui::Frame::new()
+            .fill(theme::raised())
+            .stroke(egui::Stroke::new(1.0, theme::border()))
+            .corner_radius(theme::R_M)
+            .inner_margin(theme::SP_M)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(d.info.model.name).strong());
+                    ui.label(
+                        egui::RichText::new(&d.info.serial)
+                            .small()
+                            .color(theme::text_dim()),
+                    );
+                });
+                ui.add_space(theme::SP_XS);
+                form(ui, &format!("settings_deck_{}", d.info.serial), |f| {
+                    f.row(t("Status"), |ui| {
+                        let (text, color) = match &d.info.state {
+                            DeckState::Connected => (t("Connected").to_string(), theme::OK),
+                            DeckState::Found if any_page => {
+                                (t("Connecting …").to_string(), theme::text_dim())
+                            }
+                            DeckState::Found => (
+                                t("The show has no Stream Deck page").to_string(),
+                                theme::text_dim(),
+                            ),
+                            DeckState::Error(e) => (tr!("Error: {e}", e = e), theme::DANGER),
+                        };
+                        ui.label(egui::RichText::new(text).color(color));
+                    });
+                    if d.connected() {
+                        let page = d.page.and_then(|p| touch.page(p));
+                        f.row(t("Page"), |ui| match page {
+                            Some(p) => {
+                                ui.label(&p.name);
+                            }
+                            None => {
+                                ui.label(
+                                    egui::RichText::new(t("No page fits this device"))
+                                        .color(theme::WARN),
+                                );
+                            }
+                        });
+                    }
+                    if d.info.model.key_px > 0 {
+                        f.row(t("Brightness"), |ui| {
+                            let mut b = s.stream_deck_brightness(&d.info.serial);
+                            let r = ui.add(egui::Slider::new(&mut b, 5..=100).suffix(" %"));
+                            if r.changed() {
+                                s.set_stream_deck_brightness(&d.info.serial, b);
+                            }
+                            ch.save |= r.drag_stopped() || r.lost_focus();
+                        });
+                    }
+                });
+            });
+        ui.add_space(theme::SP_S);
     }
 }
 

@@ -164,11 +164,22 @@ pub fn apply_pick(e: &mut Engine, st: &mut AppState, pick: crate::mapping::Touch
         target: dmxcraft_core::mapping::SceneTarget::Scene { id },
     }) = item.control
     {
-        if let Some(s) = e.show().scene(id) {
-            item.color = s.color;
-            item.flash = s.settings.flash;
-            item.label = s.name.clone();
+        if let Some(b) = super::deck::scene_button(e.show(), id) {
+            item = b;
         }
+    }
+    // a Stream Deck page holds only buttons and dials, one per key
+    let full = e
+        .show()
+        .touch
+        .page(page)
+        .filter(|p| p.deck.is_some() && p.free_slot(item.kind).is_none());
+    if full.is_some() {
+        st.error(match item.kind {
+            TouchKind::Button | TouchKind::Fader | TouchKind::Knob => t("No free key on this page"),
+            _ => t("A Stream Deck page only holds buttons and dials"),
+        });
+        return;
     }
     let name = e
         .show()

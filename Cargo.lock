@@ -828,6 +828,7 @@ version = "1.8.0"
 dependencies = [
  "dmxcraft-core",
  "hidapi",
+ "image",
  "nusb",
  "serialport",
  "thiserror 2.0.21",

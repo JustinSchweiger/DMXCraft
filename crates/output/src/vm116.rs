@@ -17,12 +17,13 @@
 //! Firmware upgrades with 64-byte reports exist; they also understand the
 //! standard 8-byte reports used here.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dmxcraft_core::UNIVERSE_SIZE;
 
 use crate::devices::{DmxDevice, Driver, Shared};
+use crate::hid;
 
 /// USB vendor ID of Velleman.
 pub const VM116_VENDOR_ID: u16 = 0x10CF;
@@ -111,23 +112,10 @@ fn key_of(dev: &hidapi::DeviceInfo) -> (String, bool) {
     }
 }
 
-/// The one hidapi context of the program. hidapi is not thread-safe for
-/// enumerating and opening (on macOS all threads share one `IOHIDManager`;
-/// concurrent use crashes the process), so every call goes through this lock.
-static HID: Mutex<Option<hidapi::HidApi>> = Mutex::new(None);
-
 /// Runs `f` with the hidapi context, its device list refreshed to the
 /// connected VM116 interfaces.
 fn with_hid<R>(f: impl FnOnce(&hidapi::HidApi) -> R) -> Result<R, String> {
-    let mut guard = HID.lock().unwrap_or_else(|p| p.into_inner());
-    let api = match guard.as_mut() {
-        Some(api) => api,
-        None => guard.insert(hidapi::HidApi::new().map_err(|e| e.to_string())?),
-    };
-    api.reset_devices().map_err(|e| e.to_string())?;
-    api.add_devices(VM116_VENDOR_ID, VM116_PRODUCT_ID)
-        .map_err(|e| e.to_string())?;
-    Ok(f(api))
+    hid::with(&[(VM116_VENDOR_ID, VM116_PRODUCT_ID)], f)
 }
 
 fn devices(api: &hidapi::HidApi) -> impl Iterator<Item = &hidapi::DeviceInfo> {
@@ -222,7 +210,7 @@ pub(crate) fn run_worker(key: String, universe: usize, shared: Arc<Shared>) {
             }
         }
         // Closing also talks to the shared HID state
-        let _guard = HID.lock().unwrap_or_else(|p| p.into_inner());
+        let _guard = hid::lock();
         drop(device);
     }
 }

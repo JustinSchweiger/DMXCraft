@@ -8,6 +8,13 @@ The release page and the update dialog in the app show these notes.
 
 ### Added
 - Discord: DMXCraft can show in your Discord status what you are doing (open tab, number of running scenes, elapsed time). It is off by default; switch it on under Edit, Settings, Discord. The name of the show is only shown if you allow it with a second switch.
+- Stream Deck: DMXCraft runs Elgato Stream Decks directly over USB, without Elgato's program. The keys show name, color and state of their scenes and everything else a touch button can trigger. Supported are the Stream Deck, XL, Mini, Neo, +, + XL and the Pedal; several devices at once show their own pages. State and brightness are under Edit, Settings, Stream Deck.
+- Touch: Stream Deck pages with a fixed key grid (2 x 3, 2 x 4, 3 x 5, 4 x 8 or your own). Click an empty key to add a button, drag keys to swap them, or fill the page with the scenes of a bank. Keys can change to another page, and the dials of the Stream Deck + control master, volume and other faders.
+- Touch remote: Stream Deck pages are not offered on phones and tablets unless you switch on In web remote in the settings of the page.
+
+### Fixed
+- MIDI, touch remote and OSC keep working while the DMXCraft window is minimized.
+- The window no longer opens tiny after DMXCraft was closed while minimized.
 
 ## v1.8.0 - 2026-12-09
 

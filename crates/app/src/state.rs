@@ -109,6 +109,12 @@ pub struct AppState {
     /// Last set values of touch faders/knobs without a readable state (touch
     /// mode and remote share them).
     pub touch_values: std::collections::HashMap<u32, f32>,
+    /// Plugged-in Stream Decks and the pages they show (set every frame).
+    pub decks: Vec<crate::stream_deck::DeckStatus>,
+    /// Change the page of all Stream Decks (touch, mapping).
+    pub deck_goto: Option<dmxcraft_core::touch::DeckTarget>,
+    /// Show a page on one Stream Deck: (serial number, page).
+    pub deck_show: Option<(String, u32)>,
     /// Last processed scene selection (edit mode: select fixtures too).
     pub scene_selection_seen: BTreeSet<SceneId>,
     /// Last processed programmer mode.
@@ -265,6 +271,9 @@ impl AppState {
             touch_multi: Vec::new(),
             touch_fire: Vec::new(),
             touch_values: Default::default(),
+            decks: Vec::new(),
+            deck_goto: None,
+            deck_show: None,
             programmer_mode: ProgrammerMode::default(),
             focus: Focus::default(),
             scene_selection_seen: BTreeSet::new(),

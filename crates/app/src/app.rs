@@ -91,6 +91,8 @@ pub struct DmxCraftApp {
     mcp: crate::mcp::McpLink,
     remote: crate::remote::RemoteLink,
     mapper: crate::mapping::Mapper,
+    /// Stream Decks showing the Stream Deck pages.
+    decks: crate::stream_deck::Decks,
     /// OSC input, tempo and timecode sync.
     sync: crate::sync::Sync,
     /// Discord Rich Presence.
@@ -100,6 +102,8 @@ pub struct DmxCraftApp {
     /// Profile Builder (separate window).
     builder: crate::views::profile_builder::ProfileBuilder,
     fullscreen: Fullscreen,
+    /// Window minimized or covered.
+    hidden: bool,
     /// Toggle fullscreen in the next frame.
     toggle_fullscreen: bool,
     /// Last detected DMX interfaces (for the settings).
@@ -218,12 +222,14 @@ impl DmxCraftApp {
             mcp: crate::mcp::McpLink::default(),
             remote: crate::remote::RemoteLink::default(),
             mapper: crate::mapping::Mapper::default(),
+            decks: Default::default(),
             sync: crate::sync::Sync::default(),
             discord: crate::discord::Discord::default(),
             viz: crate::viz::VizView::default(),
             builder: Default::default(),
             usb_ports: Vec::new(),
             fullscreen: Fullscreen::default(),
+            hidden: false,
             toggle_fullscreen: false,
             saved_show,
             close_dialog: false,
@@ -892,6 +898,7 @@ impl DmxCraftApp {
                     remote: &self.remote,
                     midi_inputs: &self.mapper.midi.input_names,
                     midi_outputs: &self.mapper.midi.output_names,
+                    decks: &self.state.decks,
                     obs: &self.state.obs,
                     sync: &self.sync,
                     discord: &self.discord,
@@ -1064,6 +1071,24 @@ fn installed_changes() -> Vec<crate::changelog::Section> {
     crate::changelog::parse(crate::changelog::EMBEDDED)
 }
 
+/// Size of the window at the first start.
+pub const WINDOW_SIZE: [f32; 2] = [1440.0, 900.0];
+
+/// A window that opens with the size of a minimized one (remembered when the
+/// program was closed while minimized) gets a usable size again. By hand it
+/// cannot be made that small.
+fn repair_window_size(ctx: &egui::Context) {
+    let broken = ctx.input(|i| {
+        let v = i.viewport();
+        v.visible() != Some(false)
+            && v.inner_rect
+                .is_some_and(|r| r.width() < 300.0 && r.height() < 120.0)
+    });
+    if broken {
+        ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(WINDOW_SIZE.into()));
+    }
+}
+
 impl eframe::App for DmxCraftApp {
     /// Closed normally: no recovery copy needed (the changes were saved or
     /// deliberately discarded).
@@ -1071,7 +1096,30 @@ impl eframe::App for DmxCraftApp {
         self.autosave.clear();
     }
 
+    /// Minimized or covered, the window is normally not run at all. MIDI,
+    /// Stream Deck, remote, OSC, sound and timeline are evaluated in
+    /// [`Self::ui`] and have to keep working, so it is requested anyway
+    /// (eframe limits it to about 10 times per second).
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.hidden = ctx.input(|i| i.viewport().visible()) == Some(false);
+        if self.hidden {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    /// Not while minimized: eframe would remember the size of the minimized
+    /// window and open with it at the next start.
+    fn auto_save_interval(&self) -> Duration {
+        if self.hidden {
+            Duration::MAX
+        } else {
+            Duration::from_secs(30)
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame_: &mut eframe::Frame) {
+        repair_window_size(ui.ctx());
         let rs = frame_.wgpu_render_state().cloned();
         let ctx = ui.ctx().clone();
         crate::ui::keyboard_focus::keep();
@@ -1461,6 +1509,8 @@ impl eframe::App for DmxCraftApp {
             // Evaluate the touch remote (web app) before the mappings
             self.remote
                 .update(&ctx, cx.engine, cx.state, &self.settings);
+            // Stream Decks: key presses, also before the mappings
+            self.decks.update(&ctx, cx.engine, cx.state, &self.settings);
             // Audio triggers of running SUPER SCENES (before the mapping)
             let mut triggers = std::mem::take(&mut cx.state.triggers);
             triggers.update(&ctx, cx.engine, cx.state);
@@ -1505,6 +1555,7 @@ impl eframe::App for DmxCraftApp {
         }
         // engine released: now the 3D image is drawn on the graphics card
         self.viz.flush(rs.as_ref());
+        self.decks.flush(&ctx, rs.as_ref());
         self.state.viewport_busy = false;
         // remember hidden panels
         if (

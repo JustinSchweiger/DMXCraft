@@ -43,6 +43,7 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 | 🧩 **Fixture library** | 2,400+ fixtures from the Open Fixture Library and QLC+, plus your own in the Profile Builder |
 | 🔁 **Patch** | Replace a fixture with another model or mode and keep its programming (values are carried over by function); export the patch list as a PDF, as a designed sheet or a plain table |
 | 🎹 **Control** | Keyboard, MIDI and a freely designed touch surface, also as a touch remote on a phone or tablet |
+| 🎛️ **Stream Deck** | Runs Elgato Stream Decks directly over USB: keys with name, color and live state of your scenes, several pages and devices, dials of the Stream Deck + |
 | ⏱️ **Sync** | OSC input (e.g. from DJ software) and feedback output to controllers, tempo from Ableton Link, SUPER SCENES that chase MIDI or Art-Net timecode |
 | 📺 **OBS** | Play videos from SUPER SCENES in an OBS browser source in sync with sound and light, and switch OBS scenes or show and hide sources with blocks picked from the scenes and sources your OBS has |
 | 💬 **Discord** | Optional Rich Presence: show in your Discord status what you are doing in DMXCraft |
@@ -139,12 +140,13 @@ connected. Art-Net and sACN can serve several universes: universe 1 is Art-Net p
 sudo usermod -aG dialout $USER   # then log out and back in
 ```
 
-Velleman VM116 and uDMX – udev rules, then replug the interface:
+Velleman VM116, uDMX and Stream Deck – udev rules, then replug the device:
 
 ```sh
 sudo tee /etc/udev/rules.d/60-dmxcraft.rules <<'RULES'
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="10cf", ATTRS{idProduct}=="8062", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="05dc", ATTRS{product}=="uDMX", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0fd9", MODE="0660", TAG+="uaccess"
 RULES
 sudo udevadm control --reload-rules
 ```
@@ -155,6 +157,7 @@ sudo udevadm control --reload-rules
 |---|---|
 | [MAPPING.md](docs/MAPPING.md) | Keyboard and MIDI mapping |
 | [TOUCH.md](docs/TOUCH.md) | Designing touch surfaces |
+| [STREAM-DECK.md](docs/STREAM-DECK.md) | Elgato Stream Deck |
 | [VISUALIZER.md](docs/VISUALIZER.md) | 3D visualizer and venue builder |
 | [SOUND.md](docs/SOUND.md) | Sound player and pads |
 | [OBS.md](docs/OBS.md) | OBS integration |

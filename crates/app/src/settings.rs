@@ -91,6 +91,10 @@ pub struct Settings {
     pub viz_quality: u8,
     /// Configured MIDI controllers (type, LED output).
     pub midi_devices: Vec<crate::midi_device::MidiDevice>,
+    /// Run the Stream Deck pages of the show on connected Stream Decks.
+    pub stream_deck_enabled: bool,
+    /// Settings per Stream Deck.
+    pub stream_decks: Vec<StreamDeckSettings>,
     /// OSC input (UDP, `/dmxcraft/...` commands).
     pub osc_enabled: bool,
     pub osc_port: u16,
@@ -150,6 +154,8 @@ impl Default for Settings {
             audio_fade_stop: false,
             viz_quality: 1,
             midi_devices: Vec::new(),
+            stream_deck_enabled: true,
+            stream_decks: Vec::new(),
             osc_enabled: false,
             osc_port: crate::sync::DEFAULT_OSC_PORT,
             osc_feedback: false,
@@ -163,6 +169,18 @@ impl Default for Settings {
         }
     }
 }
+
+/// Settings of one Stream Deck.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StreamDeckSettings {
+    /// Serial number.
+    pub serial: String,
+    /// Brightness of the keys in percent.
+    pub brightness: u8,
+}
+
+/// Brightness of a Stream Deck that has not been set.
+const DECK_BRIGHTNESS: u8 = 70;
 
 /// Computer name as a suggestion for the instance name.
 fn default_instance_name() -> String {
@@ -182,6 +200,23 @@ fn default_instance_name() -> String {
 pub const RECENT_MAX: usize = 8;
 
 impl Settings {
+    pub fn stream_deck_brightness(&self, serial: &str) -> u8 {
+        self.stream_decks
+            .iter()
+            .find(|d| d.serial == serial)
+            .map_or(DECK_BRIGHTNESS, |d| d.brightness.min(100))
+    }
+
+    pub fn set_stream_deck_brightness(&mut self, serial: &str, brightness: u8) {
+        match self.stream_decks.iter_mut().find(|d| d.serial == serial) {
+            Some(d) => d.brightness = brightness,
+            None => self.stream_decks.push(StreamDeckSettings {
+                serial: serial.to_string(),
+                brightness,
+            }),
+        }
+    }
+
     /// Active output: DMX interfaces as soon as one belongs to a universe.
     pub fn output_kind(&self) -> dmxcraft_output::OutputKind {
         if self.open_dmx.iter().any(|k| !k.is_empty()) {

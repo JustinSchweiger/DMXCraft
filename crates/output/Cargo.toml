@@ -13,4 +13,6 @@ dmxcraft-core.workspace = true
 serialport = { version = "4.10", default-features = false }
 hidapi = { version = "2.6", default-features = false, features = ["linux-native-basic-udev", "windows-native"] }
 nusb = "0.2"
+# Key images of the Stream Decks (JPEG, the Mini wants BMP)
+image = { version = "0.25", default-features = false, features = ["jpeg", "bmp"] }
 thiserror.workspace = true

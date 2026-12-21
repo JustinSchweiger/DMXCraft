@@ -525,6 +525,14 @@ pub fn ink(c: Color32) -> Color32 {
 pub const DANGER: Color32 = Color32::from_rgb(0xef, 0x44, 0x55);
 pub const OK: Color32 = Color32::from_rgb(0x34, 0xd3, 0x99);
 pub const WARN: Color32 = Color32::from_rgb(0xfb, 0xbf, 0x24);
+/// Stream Deck keys: always dark, whatever the theme – they are small
+/// displays next to the desk and must not dazzle.
+pub const KEY_BG: Color32 = Color32::BLACK;
+pub const KEY_BODY: Color32 = Color32::from_rgb(0x1c, 0x1f, 0x24);
+pub const KEY_TEXT: Color32 = Color32::from_rgb(0xee, 0xf1, 0xf4);
+/// Page keys and the empty part of a dial's bar.
+pub const KEY_NEUTRAL: Color32 = Color32::from_rgb(0x8a, 0x93, 0x9e);
+pub const KEY_TRACK: Color32 = Color32::from_rgb(0x2c, 0x31, 0x38);
 /// Frequency bands of the audio waveform (low, mid, high).
 pub const BAND_LOW: Color32 = Color32::from_rgb(0x2f, 0x80, 0xff);
 pub const BAND_MID: Color32 = Color32::from_rgb(0xf5, 0xa5, 0x24);

@@ -30,6 +30,7 @@ use crate::ui::widgets::{section_header, text_field, Icon, IconButton, Segmented
 use crate::views::control::tracking::RoomMap;
 use crate::views::{View, ViewCtx};
 
+mod deck;
 mod live;
 mod paint;
 mod target;
@@ -97,6 +98,11 @@ pub struct TouchView {
     /// Properties: the On look of a button is being edited.
     edit_on: bool,
     image_dialog: Option<(ImageTarget, Receiver<Option<PathBuf>>)>,
+    /// Stream Deck page: key being dragged to another place.
+    deck_drag: Option<u32>,
+    /// Last drawn Stream Deck page (the tests click its keys).
+    #[cfg(test)]
+    deck_geometry: Option<deck::Geometry>,
     /// LIVE TRACKING: the target being dragged (element, tracker).
     track_drag: Option<(u32, u32)>,
     /// Page tab being dragged to a new position.
@@ -122,6 +128,9 @@ impl Default for TouchView {
             textures: HashMap::new(),
             edit_on: false,
             image_dialog: None,
+            deck_drag: None,
+            #[cfg(test)]
+            deck_geometry: None,
             track_drag: None,
             page_drag: None,
             holding: HashMap::new(),
@@ -245,6 +254,10 @@ impl View for TouchView {
 
         match cx.state.touch_page {
             None => self.empty(ui, grid_rect, cx),
+            Some(page_id) if Self::shown_deck(cx).is_some() => {
+                self.grid_geo = None;
+                self.deck_page(ui, cx, page_id, grid_rect, editing);
+            }
             Some(page_id) => {
                 let mut grid_ui = ui.new_child(egui::UiBuilder::new().max_rect(grid_rect));
                 grid_ui.set_clip_rect(grid_rect);
@@ -373,7 +386,20 @@ impl TouchView {
                 continue;
             }
             let selected = cx.state.touch_page == Some(*id);
-            let r = ui.add(egui::Button::new(name.as_str()).selected(selected));
+            let is_deck = |p: &dmxcraft_core::touch::TouchPage| p.deck.is_some();
+            let r = if cx.engine.show().touch.page(*id).is_some_and(is_deck) {
+                // Stream Deck pages carry an icon before their name
+                let text = egui::RichText::new(format!("      {name}"));
+                let r = ui.add(egui::Button::new(text).selected(selected));
+                let icon = Rect::from_center_size(
+                    pos2(r.rect.left() + 16.0, r.rect.center().y),
+                    vec2(14.0, 14.0),
+                );
+                Icon::StreamDeck.paint(ui.painter(), icon, theme::text_dim());
+                r
+            } else {
+                ui.add(egui::Button::new(name.as_str()).selected(selected))
+            };
             tabs.push((*id, r.rect));
             if editing {
                 // drag a tab to reorder the pages
@@ -437,18 +463,14 @@ impl TouchView {
         if let Some((id, to)) = moved {
             cx.engine.show_mut().touch.move_page(id, to);
         }
-        if editing
-            && ui
+        if editing {
+            let add = ui
                 .add(IconButton::new(Icon::Plus).flat())
-                .on_hover_text(t("Add page"))
-                .clicked()
-        {
-            add_page(cx);
+                .on_hover_text(t("Add page"));
+            menu::dropdown(&add, |ui| deck::new_page_menu(ui, cx));
         }
         if let Some(id) = delete {
-            let touch = &mut cx.engine.show_mut().touch;
-            touch.pages.retain(|p| p.id != id);
-            touch.prune_images();
+            cx.engine.show_mut().touch.remove_page(id);
             if cx.state.touch_page == Some(id) {
                 cx.state.touch_page = None;
             }
@@ -469,9 +491,12 @@ impl TouchView {
                 .size(theme::FS_TITLE),
         );
         child.add_space(theme::SP_M);
-        if !cx.state.locked && child.button(t("Add page")).clicked() {
-            add_page(cx);
-            cx.state.touch_edit = true;
+        if !cx.state.locked {
+            let add = child.button(t("Add page"));
+            menu::dropdown(&add, |ui| deck::new_page_menu(ui, cx));
+            if cx.state.touch_page.is_some() {
+                cx.state.touch_edit = true;
+            }
         }
     }
 
@@ -900,6 +925,58 @@ impl TouchView {
         }
     }
 
+    /// Trigger a button while it is pressed. Returns whether it is pressed
+    /// and the progress of a long press (0–1).
+    fn press_button(
+        &mut self,
+        ui: &Ui,
+        cx: &mut ViewCtx<'_>,
+        item: &TouchItem,
+        resp: &egui::Response,
+    ) -> (bool, Option<f32>) {
+        let pressed = resp.is_pointer_button_down_on();
+        let was = self.held.contains(&item.id);
+        // long press: only counts once held long enough
+        let mut hold = None;
+        let down = if item.long_press {
+            let now = ui.input(|i| i.time);
+            if pressed {
+                let start = *self.holding.entry(item.id).or_insert(now);
+                let k = ((now - start) * 1000.0 / LONG_PRESS_MS as f64) as f32;
+                if k < 1.0 {
+                    hold = Some(k);
+                    ui.ctx().request_repaint();
+                }
+                k >= 1.0 || was
+            } else {
+                self.holding.remove(&item.id);
+                false
+            }
+        } else {
+            pressed
+        };
+        if let Some(m) = mapping_of(item) {
+            if down && !was {
+                let deck = Self::shown_deck(cx).is_some();
+                if let (Control::DeckPage { target }, true) = (m.control, deck) {
+                    // on a Stream Deck page: changes the page shown here (from
+                    // a free page it changes the one on the devices)
+                    if !cx.state.playback_locked() {
+                        Self::go_to_page(cx, target);
+                        self.holding.remove(&item.id);
+                    }
+                    return (pressed, hold);
+                }
+                self.held.push(item.id);
+                cx.state.touch_fire.push((m, true, 127, false));
+            } else if !down && was {
+                self.held.retain(|h| *h != item.id);
+                cx.state.touch_fire.push((m, false, 0, false));
+            }
+        }
+        (pressed, hold)
+    }
+
     /// Operate an element.
     #[allow(clippy::too_many_arguments)]
     fn play_item(
@@ -920,36 +997,7 @@ impl TouchView {
             }
             TouchKind::Button => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
-                let pressed = resp.is_pointer_button_down_on();
-                let was = self.held.contains(&item.id);
-                // long press: only counts once held long enough
-                let mut hold = None;
-                let down = if item.long_press {
-                    let now = ui.input(|i| i.time);
-                    if pressed {
-                        let start = *self.holding.entry(item.id).or_insert(now);
-                        let k = ((now - start) * 1000.0 / LONG_PRESS_MS as f64) as f32;
-                        if k < 1.0 {
-                            hold = Some(k);
-                            ui.ctx().request_repaint();
-                        }
-                        k >= 1.0 || was
-                    } else {
-                        self.holding.remove(&item.id);
-                        false
-                    }
-                } else {
-                    pressed
-                };
-                if let Some(m) = mapping_of(item) {
-                    if down && !was {
-                        self.held.push(item.id);
-                        cx.state.touch_fire.push((m, true, 127, false));
-                    } else if !down && was {
-                        self.held.retain(|h| *h != item.id);
-                        cx.state.touch_fire.push((m, false, 0, false));
-                    }
-                }
+                let (pressed, hold) = self.press_button(ui, cx, item, &resp);
                 paint_item(p, cx.engine, on, item, rect, 0.0, pressed, tex);
                 if let Some(k) = hold {
                     // progress of the long press along the bottom edge
@@ -1074,6 +1122,16 @@ impl TouchView {
                 let Some(page) = page else {
                     return;
                 };
+                if Self::shown_deck(cx).is_some() {
+                    if cx.state.touch_multi.len() > 1 {
+                        self.multi_panel(ui, cx, page);
+                    } else if let Some(sel) = cx.state.touch_sel {
+                        self.properties(ui, cx, page, sel);
+                    } else {
+                        self.deck_panel(ui, cx, page);
+                    }
+                    return;
+                }
                 // ----- Add -----
                 section_header(ui, t("Add"), |_| {});
                 let kinds = [
@@ -1258,6 +1316,7 @@ impl TouchView {
             return;
         };
         let before = item.clone();
+        let on_deck = Self::shown_deck(cx).is_some();
         // older shows: automatic name and separate icon become the label text
         if item.auto_label || item.icon.is_some() {
             item.label = display_label(cx.engine.show(), &item);
@@ -1392,21 +1451,23 @@ impl TouchView {
                     Segmented::new(&items).show(ui, &mut item.image_fit);
                 });
             }
-            f.row(t("Size"), |ui| {
-                ui.add(
-                    egui::DragValue::new(&mut item.w)
-                        .range(0.25..=40.0)
-                        .speed(0.05)
-                        .max_decimals(2),
-                );
-                ui.label("×");
-                ui.add(
-                    egui::DragValue::new(&mut item.h)
-                        .range(0.25..=40.0)
-                        .speed(0.05)
-                        .max_decimals(2),
-                );
-            });
+            if !on_deck {
+                f.row(t("Size"), |ui| {
+                    ui.add(
+                        egui::DragValue::new(&mut item.w)
+                            .range(0.25..=40.0)
+                            .speed(0.05)
+                            .max_decimals(2),
+                    );
+                    ui.label("×");
+                    ui.add(
+                        egui::DragValue::new(&mut item.h)
+                            .range(0.25..=40.0)
+                            .speed(0.05)
+                            .max_decimals(2),
+                    );
+                });
+            }
             if item.kind.uses_fixtures() {
                 f.row("", |ui| {
                     if ui
@@ -1425,7 +1486,13 @@ impl TouchView {
                     egui::ComboBox::from_id_salt(("touch_style", sel))
                         .selected_text(style_name(item.style))
                         .show_ui(ui, |ui| {
+                            // a Stream Deck key has its own look or shows
+                            // only the image
+                            let deck = [ButtonStyle::Normal, ButtonStyle::Image];
                             for s in ButtonStyle::ALL {
+                                if on_deck && !deck.contains(&s) {
+                                    continue;
+                                }
                                 ui.selectable_value(&mut item.style, s, style_name(s));
                             }
                         });
@@ -1485,7 +1552,10 @@ impl TouchView {
             }
         }
         if duplicate {
-            cx.state.touch_sel = touch.duplicate(page, sel);
+            match touch.duplicate(page, sel) {
+                Some(id) => cx.state.touch_sel = Some(id),
+                None => cx.state.error(t("No free key on this page")),
+            }
         }
     }
 

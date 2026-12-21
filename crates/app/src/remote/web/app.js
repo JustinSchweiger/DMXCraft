@@ -6,11 +6,11 @@ const UNIT = 72, GAP = 6, LONG_PRESS_MS = 600;
 const de = (navigator.language || "de").toLowerCase().startsWith("de");
 const T = de ? {
   connecting: "Verbinde …", offline: "Verbindung zu DMXCraft unterbrochen", since: "Seit {s} s – verbinde automatisch neu …",
-  pin: "PIN eingeben", wrongPin: "PIN falsch", empty: "Diese Show hat noch keine Touch-Seiten.\nIn DMXCraft im Modus „Touch“ anlegen.",
+  pin: "PIN eingeben", wrongPin: "PIN falsch", empty: "Diese Show hat noch keine Seite für die Fernbedienung.\nIn DMXCraft im Modus „Touch“ anlegen.",
   loading: "Lade Layout …",
 } : {
   connecting: "Connecting …", offline: "Connection to DMXCraft lost", since: "For {s} s – reconnecting automatically …",
-  pin: "Enter PIN", wrongPin: "Wrong PIN", empty: "This show has no touch pages yet.\nCreate them in DMXCraft in “Touch” mode.",
+  pin: "Enter PIN", wrongPin: "Wrong PIN", empty: "This show has no page for the remote yet.\nCreate one in DMXCraft in “Touch” mode.",
   loading: "Loading layout …",
 };
 
@@ -227,6 +227,41 @@ function page() {
   return layout && layout.pages.find((p) => p.id === pageId);
 }
 
+// Stream Deck page: the keys lie on a body, dials in a row below them (as in
+// views/touch/deck.rs). It keeps its grid and is never rearranged.
+const DECK_PAD = 14, DIAL_H = 40, DECK_MIN_SCALE = 0.45;
+
+function deckSize(d) {
+  return { w: d.cols * UNIT - GAP + 2 * DECK_PAD,
+           h: d.rows * UNIT - GAP + (d.dials ? GAP + DIAL_H : 0) + 2 * DECK_PAD };
+}
+
+function deckRect(d, i) {
+  if (i.kind !== "knob") {
+    return { x: DECK_PAD + i.x * UNIT, y: DECK_PAD + i.y * UNIT, w: UNIT - GAP, h: UNIT - GAP };
+  }
+  const w = (d.cols * UNIT - GAP - (d.dials - 1) * GAP) / d.dials;
+  return { x: DECK_PAD + i.x * (w + GAP), y: DECK_PAD + d.rows * UNIT, w, h: DIAL_H };
+}
+
+/** Page key: change the page on this device only. */
+function goPage(target) {
+  const decks = layout.pages.filter((p) => p.deck);
+  const at = decks.findIndex((p) => p.id === pageId), n = decks.length;
+  if (at < 0) return;
+  const to = target === "next" ? decks[(at + 1) % n]
+    : target === "previous" ? decks[(at + n - 1) % n]
+    : decks.find((p) => p.id === target);
+  if (!to) return;
+  pageId = to.id;
+  panX = panY = 0;
+  localStorage.setItem("dmxcraft-page", to.id);
+  buildTabs();
+  layoutCanvas();
+}
+
+function isPageKey(i) { return !!i.key && i.key.goto != null; }
+
 /** Seite in den sichtbaren Bereich einpassen. */
 function layoutCanvas() {
   dpr = window.devicePixelRatio || 1;
@@ -237,7 +272,12 @@ function layoutCanvas() {
   cv.style.height = h + "px";
   const p = page();
   flow = null;
-  if (p && p.items.length) {
+  if (p && p.deck) {
+    const s = deckSize(p.deck), pad = 8;
+    scale = Math.max(Math.min((w - 2 * pad) / s.w, (h - 2 * pad) / s.h, 2.5), DECK_MIN_SCALE);
+    contentW = s.w * scale + 2 * pad;
+    contentH = s.h * scale + 2 * pad;
+  } else if (p && p.items.length) {
     const right = Math.max(...p.items.map((i) => i.x + i.w)) * UNIT - GAP;
     const bottom = Math.max(...p.items.map((i) => i.y + i.h)) * UNIT - GAP;
     const pad = 8;
@@ -350,6 +390,8 @@ function readingOrder(items) {
 }
 
 function rectOf(i) {
+  const p = i.key && page();
+  if (p && p.deck) return deckRect(p.deck, i);
   if (flow) return flow.rects.get(i.id);
   return { x: i.x * UNIT, y: i.y * UNIT, w: i.w * UNIT - GAP, h: i.h * UNIT - GAP };
 }
@@ -647,7 +689,99 @@ function draw() {
       bgImg.naturalWidth * s, bgImg.naturalHeight * s);
   }
   g.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+  if (p.deck) {
+    paintDeck(p);
+    for (const i of p.items) (i.kind === "knob" ? paintDial : paintKey)(i, rectOf(i), isHot(i));
+    return;
+  }
   for (const i of p.items) paintItem(i, rectOf(i), isHot(i));
+}
+
+// Stream Deck keys, as in stream_deck/look.rs: black with a strip in the
+// color when off, filled with the color when on
+const KEY_TEXT = "#eef1f4";
+
+function paintDeck(p) {
+  const s = deckSize(p.deck);
+  g.fillStyle = "#1c1f24"; rr(0, 0, s.w, s.h, 14); g.fill();
+  g.fillStyle = "#000000";
+  for (let y = 0; y < p.deck.rows; y++) {
+    for (let x = 0; x < p.deck.cols; x++) {
+      const r = deckRect(p.deck, { kind: "button", x, y });
+      rr(r.x, r.y, r.w, r.h, 8); g.fill();
+    }
+  }
+  for (let x = 0; x < p.deck.dials; x++) {
+    const r = deckRect(p.deck, { kind: "knob", x });
+    rr(r.x, r.y, r.w, r.h, 8); g.fill();
+  }
+}
+
+/** Largest text size (share of the key) at which all words and lines fit. */
+function fitText(label, w, h, key) {
+  for (const k of [0.25, 0.22, 0.195, 0.175, 0.155, 0.14, 0.125]) {
+    const size = k * key;
+    g.font = font(size);
+    if (label.split(/\s/).some((word) => g.measureText(word).width > w)) continue;
+    if (wrap(label, w).length * size * 1.25 <= h) return size;
+  }
+  return 0.11 * key;
+}
+
+function paintKey(i, r, hot) {
+  const on = isPageKey(i) ? i.key.goto === pageId : !!state && state.on.includes(i.id);
+  const color = on ? i.key.on : i.key.off;
+  if (on && i.on) i = { ...i, ...i.on };
+  const plain = i.style === "image";
+  const filled = plain ? !!i.color : on;
+  const bar = Math.max(r.w * 0.07, 3), cx = r.x + r.w / 2;
+  g.save();
+  rr(r.x, r.y, r.w, r.h, 8); g.clip();
+  g.fillStyle = filled ? (hot ? dim(color, 0.7) : color) : hot ? dim(color, 0.35) : "#000000";
+  g.fillRect(r.x, r.y, r.w, r.h);
+  const img = image(i.image);
+  if (img) {
+    if (i.image_fit === "fit") contain(img, r, hot ? 0.7 : 1); else cover(img, r, hot ? 0.7 : 1);
+  }
+  const strip = !on && !plain && !isPageKey(i);
+  if (strip) { g.fillStyle = color; g.fillRect(r.x, r.y + r.h - bar, r.w, bar); }
+  const tc = i.text_color || (!img && filled ? textOn(color) : KEY_TEXT);
+  const label = i.label || "";
+  if (label) {
+    const m = r.w * 0.06, th = r.h - 2 * m - (plain ? 0 : bar);
+    const iconsOnly = /^[\s\uE000-\uF8FF]+$/.test(label) && /[\uE000-\uF8FF]/.test(label);
+    const size = i.text_size > 0 ? i.text_size * r.w / UNIT
+      : iconsOnly ? r.w * 0.46 : fitText(label, r.w - 2 * m, th, r.w);
+    wrappedText(label, cx, r.y + m + th / 2, size, tc, r.w - 2 * m, !!img);
+  }
+  g.restore();
+  if (img && on && !plain) {
+    g.strokeStyle = color; g.lineWidth = bar;
+    rr(r.x + bar / 2, r.y + bar / 2, r.w - bar, r.h - bar, 6); g.stroke();
+  }
+  if (i.key.flash && !plain) {
+    g.font = `${r.w * 0.2}px DMXIcons`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = on && !img ? tc : color;
+    g.fillText("\uE2DE", r.x + r.w * 0.86, r.y + r.w * 0.14);
+  }
+  const hold = holdOf(i);
+  if (hold != null) { g.fillStyle = "#ffffff"; g.fillRect(r.x, r.y + r.h - bar, r.w * hold, bar); }
+  if (!i.active) {
+    g.fillStyle = th.danger;
+    g.beginPath(); g.arc(r.x + r.w - 9, r.y + 9, 3.5, 0, Math.PI * 2); g.fill();
+  }
+}
+
+function paintDial(i, r) {
+  const v = valueOf(i);
+  g.fillStyle = "#000000"; rr(r.x, r.y, r.w, r.h, 8); g.fill();
+  g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = i.text_color || KEY_TEXT;
+  g.font = font(11);
+  const text = (i.label ? i.label + "  " : "") + Math.round(v * 100) + " %";
+  g.fillText(text, r.x + r.w / 2, r.y + r.h * 0.38, r.w - 10);
+  const t = { x: r.x + 6, y: r.y + r.h - 10, w: r.w - 12, h: 5 };
+  g.fillStyle = "#2c3138"; rr(t.x, t.y, t.w, t.h, 2.5); g.fill();
+  if (v > 0.001) { g.fillStyle = i.key.off; rr(t.x, t.y, t.w * v, t.h, 2.5); g.fill(); }
 }
 
 function paintItem(i, r, hot) {
@@ -966,6 +1100,11 @@ function setLocal(i, patch) {
 cv.addEventListener("pointerdown", (ev) => {
   const pt = toLayout(ev);
   const i = hit(pt);
+  if (i && isPageKey(i) && !i.long_press) {
+    if (navigator.vibrate) navigator.vibrate(8);
+    goPage(i.key.goto);
+    return;
+  }
   if (!i || i.kind === "label") {
     // freie Fläche: Seite verschieben, wenn sie nicht ganz passt
     if (contentW > main.clientWidth || contentH > main.clientHeight) {
@@ -1152,6 +1291,7 @@ document.addEventListener("gesturestart", (ev) => ev.preventDefault());
 
 function pressDown(i) {
   if (navigator.vibrate) navigator.vibrate(8);
+  if (isPageKey(i)) { goPage(i.key.goto); return; }
   sendNow({ t: "press", item: i.id, down: true });
 }
 

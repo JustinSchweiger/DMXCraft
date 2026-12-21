@@ -31,6 +31,7 @@ mod settings;
 mod settings_window;
 mod sound;
 mod state;
+mod stream_deck;
 mod sync;
 mod titlebar;
 mod ui;
@@ -59,7 +60,7 @@ fn main() -> eframe::Result {
     });
     let viewport = eframe::egui::ViewportBuilder::default()
         .with_title("DMXCraft")
-        .with_inner_size([1440.0, 900.0])
+        .with_inner_size(app::WINDOW_SIZE)
         .with_min_inner_size([900.0, 600.0])
         .with_icon(icon::window_icon())
         .with_resizable(true);

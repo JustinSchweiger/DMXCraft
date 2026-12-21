@@ -14,7 +14,8 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dmxcraft_core::touch::{TouchItem, TouchKind, TouchLayout};
+use dmxcraft_core::mapping::Control;
+use dmxcraft_core::touch::{DeckTarget, TouchItem, TouchKind, TouchLayout};
 use dmxcraft_core::Engine;
 use eframe::egui;
 use serde::Deserialize;
@@ -23,6 +24,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::settings::Settings;
 use crate::state::AppState;
+use crate::stream_deck::look::KeyLook;
 use crate::ui::theme;
 use crate::views::touch::{
     current_color, current_position, display_label, item_value, label_with_glyphs, mapping_of,
@@ -260,7 +262,10 @@ fn apply(e: &mut Engine, st: &mut AppState, cmd: &Cmd) {
     };
     match (cmd, item.kind) {
         (Cmd::Press { down, .. }, TouchKind::Button) => {
-            if let Some(m) = mapping_of(&item) {
+            // (page keys of a Stream Deck page change it in the web app itself)
+            let page_key = matches!(item.control, Some(Control::DeckPage { .. }))
+                && on_deck_page(&e.show().touch, item.id);
+            if let Some(m) = mapping_of(&item).filter(|_| !page_key) {
                 st.touch_fire
                     .push((m, *down, if *down { 127 } else { 0 }, false));
             }
@@ -294,7 +299,18 @@ fn apply(e: &mut Engine, st: &mut AppState, cmd: &Cmd) {
 }
 
 fn find_item(t: &TouchLayout, id: u32) -> Option<&TouchItem> {
-    t.pages.iter().flat_map(|p| &p.items).find(|i| i.id == id)
+    // only what the web app shows
+    t.pages
+        .iter()
+        .filter(|p| p.in_remote())
+        .flat_map(|p| &p.items)
+        .find(|i| i.id == id)
+}
+
+fn on_deck_page(t: &TouchLayout, id: u32) -> bool {
+    t.pages
+        .iter()
+        .any(|p| p.deck.is_some() && p.items.iter().any(|i| i.id == id))
 }
 
 fn hex(c: egui::Color32) -> String {
@@ -322,6 +338,24 @@ fn on_look_json(show: &dmxcraft_core::Show, i: &dmxcraft_core::touch::TouchItem)
     })
 }
 
+/// How a key of a Stream Deck page is drawn, and the page it changes to.
+fn key_json(show: &dmxcraft_core::Show, i: &TouchItem) -> Value {
+    let color = |on| rgb_hex(KeyLook::of(show, i, on, 0.0).color);
+    json!({
+        "off": color(false),
+        "on": color(true),
+        "flash": i.flash,
+        "goto": match i.control {
+            Some(Control::DeckPage { target }) => match target {
+                DeckTarget::Next => json!("next"),
+                DeckTarget::Previous => json!("previous"),
+                DeckTarget::Page { id } => json!(id),
+            },
+            _ => Value::Null,
+        },
+    })
+}
+
 /// Pages and elements for the web app (without image data).
 fn layout_json(e: &Engine, settings: &Settings) -> String {
     let show = e.show();
@@ -329,10 +363,10 @@ fn layout_json(e: &Engine, settings: &Settings) -> String {
     let pages: Vec<Value> = t
         .pages
         .iter()
+        .filter(|p| p.in_remote())
         .map(|p| {
             let items: Vec<Value> = p
-                .items
-                .iter()
+                .visible_items()
                 .map(|i| {
                     json!({
                         "id": i.id,
@@ -351,6 +385,7 @@ fn layout_json(e: &Engine, settings: &Settings) -> String {
                         "horizontal": i.horizontal,
                         "image_fit": i.image_fit,
                         "on": on_look_json(show, i),
+                        "key": p.deck.map(|_| key_json(show, i)),
                     })
                 })
                 .collect();
@@ -359,6 +394,7 @@ fn layout_json(e: &Engine, settings: &Settings) -> String {
                 "name": p.name,
                 "background": p.background,
                 "background_color": p.background_color.map(rgb_hex),
+                "deck": p.deck,
                 "items": items,
             })
         })
@@ -464,7 +500,8 @@ fn state_json(e: &Engine, st: &AppState, states: &HashMap<u64, bool>, layout_rev
     let mut on = Vec::new();
     let mut colors = serde_json::Map::new();
     let mut xy = serde_json::Map::new();
-    for i in e.show().touch.pages.iter().flat_map(|p| &p.items) {
+    let pages = e.show().touch.pages.iter().filter(|p| p.in_remote());
+    for i in pages.flat_map(|p| &p.items) {
         let key = i.id.to_string();
         match i.kind {
             TouchKind::Fader | TouchKind::Knob => {
@@ -736,6 +773,31 @@ mod tests {
                 y: 0.9
             }
         );
+    }
+
+    #[test]
+    fn deck_pages_are_only_offered_when_switched_on() {
+        use dmxcraft_core::touch::DeckGrid;
+        let mut show = dmxcraft_core::Show::new("T", 8);
+        let mut b = TouchItem::new(TouchKind::Button);
+        b.control = Some(Control::Blackout);
+        show.touch.add_page("Tablet");
+        let deck = show.touch.add_deck_page("Deck", DeckGrid::new(5, 3, 0));
+        let item = show.touch.add_item(deck, b).unwrap();
+        let mut e = Engine::new(show);
+        let mut st = AppState::new(String::new());
+        let pages = |e: &Engine| {
+            let v: Value = serde_json::from_str(&layout_json(e, &Settings::default())).unwrap();
+            v["pages"].as_array().unwrap().len()
+        };
+        let press = Cmd::Press { item, down: true };
+        assert_eq!(pages(&e), 1);
+        apply(&mut e, &mut st, &press);
+        assert!(st.touch_fire.is_empty(), "hidden keys cannot be pressed");
+        e.show_mut().touch.page_mut(deck).unwrap().deck_in_remote = true;
+        assert_eq!(pages(&e), 2);
+        apply(&mut e, &mut st, &press);
+        assert_eq!(st.touch_fire.len(), 1);
     }
 
     #[test]

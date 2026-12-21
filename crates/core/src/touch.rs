@@ -5,6 +5,10 @@
 //! Buttons, faders and knobs trigger a [`Control`] like a keyboard/MIDI
 //! mapping. Color wheel and XY pad set live values of the assigned fixtures
 //! (color channels or pan/tilt).
+//!
+//! A page with a [`DeckGrid`] is a Stream Deck page: one button per key (and
+//! a knob per dial) instead of freely placed elements. Its elements are
+//! ordinary [`TouchItem`]s of one cell; the dials form the row below the keys.
 
 use std::borrow::Cow;
 
@@ -103,8 +107,31 @@ impl TouchLayout {
             items: Vec::new(),
             background: None,
             background_color: None,
+            deck: None,
+            deck_in_remote: false,
         });
         id
+    }
+
+    /// Append a new Stream Deck page; returns its ID.
+    pub fn add_deck_page(&mut self, name: impl Into<String>, grid: DeckGrid) -> u32 {
+        let id = self.add_page(name);
+        if let Some(p) = self.page_mut(id) {
+            p.deck = Some(grid);
+        }
+        id
+    }
+
+    /// Delete a page; keys that switched to it lose their target.
+    pub fn remove_page(&mut self, id: u32) {
+        self.pages.retain(|p| p.id != id);
+        for i in self.pages.iter_mut().flat_map(|p| &mut p.items) {
+            if matches!(i.control, Some(Control::DeckPage { target: DeckTarget::Page { id: to } }) if to == id)
+            {
+                i.control = None;
+            }
+        }
+        self.prune_images();
     }
 
     /// Move a page to position `to` (clamped).
@@ -125,9 +152,15 @@ impl TouchLayout {
         self.pages.iter_mut().find(|p| p.id == id)
     }
 
-    /// Insert an element on a page at the first free position.
+    /// Insert an element on a page at the first free position. On a Stream
+    /// Deck page it goes to the first free key (a fader or knob to the first
+    /// free dial); `None` if there is no room or the page cannot hold it.
     pub fn add_item(&mut self, page: u32, mut item: TouchItem) -> Option<u32> {
-        self.page(page)?;
+        let pg = self.page(page)?;
+        if pg.deck.is_some() {
+            let slot = pg.free_slot(item.kind)?;
+            return self.add_deck_item(page, item, slot);
+        }
         let id = self.new_id();
         let p = self.page_mut(page)?;
         item.id = id;
@@ -136,6 +169,68 @@ impl TouchLayout {
         item.y = y;
         p.items.push(item);
         Some(id)
+    }
+
+    /// Put an element on a free key or dial of a Stream Deck page.
+    pub fn add_deck_item(&mut self, page: u32, mut item: TouchItem, slot: DeckSlot) -> Option<u32> {
+        let pg = self.page(page)?;
+        let grid = pg.deck?;
+        if !grid.contains(slot) || pg.deck_item(slot).is_some() {
+            return None;
+        }
+        item.kind = slot.kind();
+        (item.w, item.h) = (1.0, 1.0);
+        (item.x, item.y) = grid.position(slot);
+        item.id = self.new_id();
+        let id = item.id;
+        self.page_mut(page)?.items.push(item);
+        Some(id)
+    }
+
+    /// Move an element of a Stream Deck page to another key (or dial); what
+    /// is there takes its place.
+    pub fn move_deck_item(&mut self, page: u32, item: u32, to: DeckSlot) -> bool {
+        let Some(pg) = self.page_mut(page) else {
+            return false;
+        };
+        let Some(grid) = pg.deck.filter(|g| g.contains(to)) else {
+            return false;
+        };
+        let Some(from) = pg
+            .items
+            .iter()
+            .find(|i| i.id == item)
+            .and_then(|i| grid.slot_of(i))
+        else {
+            return false;
+        };
+        // keys hold buttons, dials hold knobs
+        if from.kind() != to.kind() {
+            return false;
+        }
+        let other = pg.deck_item(to).map(|i| i.id);
+        for i in &mut pg.items {
+            if i.id == item {
+                (i.x, i.y) = grid.position(to);
+            } else if Some(i.id) == other {
+                (i.x, i.y) = grid.position(from);
+            }
+        }
+        true
+    }
+
+    /// Change the grid of a Stream Deck page. Keys beyond a smaller grid are
+    /// kept and come back when it grows again; the dials stay dials.
+    pub fn set_deck_grid(&mut self, page: u32, grid: DeckGrid) {
+        let Some(pg) = self.page_mut(page) else {
+            return;
+        };
+        for i in &mut pg.items {
+            if i.kind == TouchKind::Knob {
+                i.y = f32::from(grid.rows);
+            }
+        }
+        pg.deck = Some(grid);
     }
 
     /// Insert an element on a page at a given position; returns its ID.
@@ -196,9 +291,137 @@ pub struct TouchPage {
     pub background: Option<u32>,
     #[serde(default)]
     pub background_color: Option<[u8; 3]>,
+    /// Stream Deck page: the grid of its keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck: Option<DeckGrid>,
+    /// Stream Deck page: also offer it in the web remote (off, so that the
+    /// device and the pages of a tablet stay apart).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deck_in_remote: bool,
+}
+
+/// Keys (and dials) of a Stream Deck page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeckGrid {
+    pub cols: u8,
+    pub rows: u8,
+    /// Dials below the keys (Stream Deck +).
+    #[serde(default)]
+    pub dials: u8,
+}
+
+/// A place on a Stream Deck page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DeckSlot {
+    /// Column and row.
+    Key(u8, u8),
+    /// Number from the left.
+    Dial(u8),
+}
+
+impl DeckSlot {
+    /// What the slot holds.
+    pub fn kind(self) -> TouchKind {
+        match self {
+            DeckSlot::Key(..) => TouchKind::Button,
+            DeckSlot::Dial(_) => TouchKind::Knob,
+        }
+    }
+}
+
+/// Which page a [`Control::DeckPage`] key shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DeckTarget {
+    Next,
+    Previous,
+    Page { id: u32 },
+}
+
+impl DeckGrid {
+    /// Largest grid that can be set by hand.
+    pub const MAX: u8 = 12;
+
+    pub fn new(cols: u8, rows: u8, dials: u8) -> Self {
+        Self { cols, rows, dials }
+    }
+
+    /// All places: keys row by row, then the dials.
+    pub fn slots(self) -> impl Iterator<Item = DeckSlot> {
+        (0..self.rows)
+            .flat_map(move |r| (0..self.cols).map(move |c| DeckSlot::Key(c, r)))
+            .chain((0..self.dials).map(DeckSlot::Dial))
+    }
+
+    pub fn contains(self, slot: DeckSlot) -> bool {
+        match slot {
+            DeckSlot::Key(c, r) => c < self.cols && r < self.rows,
+            DeckSlot::Dial(d) => d < self.dials,
+        }
+    }
+
+    /// Do all keys of this grid exist on a device with `other`?
+    pub fn fits(self, other: DeckGrid) -> bool {
+        self.cols <= other.cols && self.rows <= other.rows
+    }
+
+    /// Position (cells) of an element in a slot.
+    pub fn position(self, slot: DeckSlot) -> (f32, f32) {
+        match slot {
+            DeckSlot::Key(c, r) => (f32::from(c), f32::from(r)),
+            DeckSlot::Dial(d) => (f32::from(d), f32::from(self.rows)),
+        }
+    }
+
+    /// The slot an element is in; `None` = beyond the grid (hidden).
+    pub fn slot_of(self, item: &TouchItem) -> Option<DeckSlot> {
+        let (x, y) = (item.x.round() as u8, item.y.round() as u8);
+        let slot = match item.kind {
+            TouchKind::Button => DeckSlot::Key(x, y),
+            TouchKind::Knob => DeckSlot::Dial(x),
+            _ => return None,
+        };
+        self.contains(slot).then_some(slot)
+    }
 }
 
 impl TouchPage {
+    /// Element on a key or dial of a Stream Deck page.
+    pub fn deck_item(&self, slot: DeckSlot) -> Option<&TouchItem> {
+        let grid = self.deck?;
+        self.items.iter().find(|i| grid.slot_of(i) == Some(slot))
+    }
+
+    /// First free place for an element on a Stream Deck page. Faders and
+    /// knobs prefer a dial and otherwise become a key.
+    pub fn free_slot(&self, kind: TouchKind) -> Option<DeckSlot> {
+        let grid = self.deck?;
+        let free = |want: TouchKind| {
+            grid.slots()
+                .find(|s| s.kind() == want && self.deck_item(*s).is_none())
+        };
+        match kind {
+            TouchKind::Button => free(TouchKind::Button),
+            TouchKind::Fader | TouchKind::Knob => {
+                free(TouchKind::Knob).or_else(|| free(TouchKind::Button))
+            }
+            _ => None,
+        }
+    }
+
+    /// Is the page offered in the web remote?
+    pub fn in_remote(&self) -> bool {
+        self.deck.is_none() || self.deck_in_remote
+    }
+
+    /// Elements shown on the page (without those beyond a smaller grid).
+    pub fn visible_items(&self) -> impl Iterator<Item = &TouchItem> {
+        let grid = self.deck;
+        self.items
+            .iter()
+            .filter(move |i| grid.is_none_or(|g| g.slot_of(i).is_some()))
+    }
+
     /// Is the area (in cells) free?
     pub fn is_free(&self, x: f32, y: f32, w: f32, h: f32, except: Option<u32>) -> bool {
         const EPS: f32 = 0.001;
@@ -541,6 +764,81 @@ mod tests {
         assert_eq!(t.pages.iter().map(|p| p.id).collect::<Vec<_>>(), [c, a, b]);
         t.move_page(c, 99);
         assert_eq!(t.pages.iter().map(|p| p.id).collect::<Vec<_>>(), [a, b, c]);
+    }
+
+    #[test]
+    fn deck_page_holds_one_element_per_key() {
+        let mut t = TouchLayout::default();
+        let p = t.add_deck_page("Deck", DeckGrid::new(3, 2, 1));
+        for _ in 0..6 {
+            assert!(t.add_item(p, TouchItem::new(TouchKind::Button)).is_some());
+        }
+        assert!(t.add_item(p, TouchItem::new(TouchKind::Button)).is_none());
+        // no color wheel on a deck, a fader becomes the dial
+        assert!(t.add_item(p, TouchItem::new(TouchKind::Color)).is_none());
+        let dial = t.add_item(p, TouchItem::new(TouchKind::Fader)).unwrap();
+        let page = t.page(p).unwrap();
+        assert_eq!(page.deck_item(DeckSlot::Dial(0)).unwrap().id, dial);
+        assert_eq!(
+            page.deck_item(DeckSlot::Dial(0)).unwrap().kind,
+            TouchKind::Knob
+        );
+        let k = |c, r| page.deck_item(DeckSlot::Key(c, r)).unwrap();
+        assert_eq!((k(2, 1).w, k(2, 1).h), (1.0, 1.0));
+        // moving swaps, a key never lands on a dial
+        let (a, b) = (k(0, 0).id, k(2, 1).id);
+        assert!(t.move_deck_item(p, a, DeckSlot::Key(2, 1)));
+        assert!(!t.move_deck_item(p, a, DeckSlot::Dial(0)));
+        assert!(!t.move_deck_item(p, a, DeckSlot::Key(3, 0)));
+        let page = t.page(p).unwrap();
+        assert_eq!(page.deck_item(DeckSlot::Key(2, 1)).unwrap().id, a);
+        assert_eq!(page.deck_item(DeckSlot::Key(0, 0)).unwrap().id, b);
+    }
+
+    #[test]
+    fn smaller_deck_grid_keeps_the_keys_beyond_it() {
+        let mut t = TouchLayout::default();
+        let p = t.add_deck_page("Deck", DeckGrid::new(5, 3, 2));
+        let far = t
+            .add_deck_item(p, TouchItem::default(), DeckSlot::Key(4, 2))
+            .unwrap();
+        let dial = t
+            .add_deck_item(p, TouchItem::default(), DeckSlot::Dial(1))
+            .unwrap();
+        t.set_deck_grid(p, DeckGrid::new(3, 2, 2));
+        let page = t.page(p).unwrap();
+        assert_eq!(
+            page.visible_items().map(|i| i.id).collect::<Vec<_>>(),
+            [dial]
+        );
+        assert_eq!(page.deck_item(DeckSlot::Dial(1)).unwrap().id, dial);
+        t.set_deck_grid(p, DeckGrid::new(5, 3, 2));
+        let page = t.page(p).unwrap();
+        assert_eq!(page.deck_item(DeckSlot::Key(4, 2)).unwrap().id, far);
+    }
+
+    #[test]
+    fn deck_pages_load_and_deleted_pages_leave_no_target() {
+        let mut t = TouchLayout::default();
+        let a = t.add_deck_page("A", DeckGrid::new(5, 3, 0));
+        let b = t.add_page("B");
+        let mut i = TouchItem::new(TouchKind::Button);
+        i.control = Some(Control::DeckPage {
+            target: DeckTarget::Page { id: b },
+        });
+        t.add_item(a, i);
+        let s = serde_json::to_string(&t).unwrap();
+        let back: TouchLayout = serde_json::from_str(&s).unwrap();
+        assert_eq!(back, t);
+        // the web remote only offers a deck page when that is switched on
+        assert!(!back.page(a).unwrap().in_remote());
+        assert!(back.page(b).unwrap().in_remote());
+        // ordinary pages are saved as before
+        assert!(!serde_json::to_string(back.page(b).unwrap())
+            .unwrap()
+            .contains("deck"));
+        t.remove_page(b);
+        assert_eq!(t.pages[0].items[0].control, None);
     }
 
     #[test]

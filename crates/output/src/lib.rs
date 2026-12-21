@@ -6,13 +6,18 @@
 //! universe): [`open_dmx`] for Open DMX / FTDI cables, [`enttec_pro`] for
 //! the Enttec DMX USB Pro and compatibles, [`vm116`] for the Velleman VM116 /
 //! K8062, [`udmx`] for the uDMX, [`network`] for Art-Net and sACN.
+//!
+//! [`streamdeck`] is no DMX output but shares the HID access: the driver of
+//! the Elgato Stream Decks (keys, dials, key images).
 
 pub mod backends;
 pub mod devices;
 pub mod enttec_pro;
+mod hid;
 pub mod network;
 pub mod open_dmx;
 pub mod runtime;
+pub mod streamdeck;
 pub mod udmx;
 pub mod vm116;
 

@@ -244,6 +244,28 @@ pub(crate) fn target_menu(
                     t("Fade out").to_string(),
                 );
             });
+            let decks: Vec<_> = show
+                .touch
+                .pages
+                .iter()
+                .filter(|p| p.deck.is_some())
+                .collect();
+            if !decks.is_empty() {
+                menu::sub(ui, MenuItem::new(t("Stream Deck page")), |ui| {
+                    use dmxcraft_core::touch::DeckTarget;
+                    for (target, l, label) in [
+                        (DeckTarget::Next, t("Next page"), ":arrow-right:"),
+                        (DeckTarget::Previous, t("Previous page"), ":arrow-left:"),
+                    ] {
+                        pick(ui, l, Control::DeckPage { target }, label.to_string());
+                    }
+                    menu::separator(ui);
+                    for p in &decks {
+                        let target = DeckTarget::Page { id: p.id };
+                        pick(ui, &p.name, Control::DeckPage { target }, p.name.clone());
+                    }
+                });
+            }
             menu::sub(ui, MenuItem::new(t("Programmer")), |ui| {
                 for (m, l) in [
                     ("Edit", "Edit"),

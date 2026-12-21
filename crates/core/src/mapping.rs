@@ -179,6 +179,10 @@ pub enum Control {
     SoundVolume {
         deck: Option<u8>,
     },
+    /// Show another page on the Stream Deck.
+    DeckPage {
+        target: crate::touch::DeckTarget,
+    },
 }
 
 /// Which scene: this one, the selected one, or by position in a bank.
