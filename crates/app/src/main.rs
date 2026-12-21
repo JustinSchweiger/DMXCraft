@@ -10,6 +10,7 @@ mod changelog;
 mod crash;
 mod demo;
 mod desktop;
+mod discord;
 mod file_dialog;
 mod fullscreen;
 mod history;

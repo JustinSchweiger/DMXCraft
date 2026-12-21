@@ -106,6 +106,10 @@ pub struct Settings {
     pub timecode_mtc: bool,
     /// … and Art-Net timecode.
     pub timecode_artnet: bool,
+    /// Show in the Discord status what DMXCraft is doing (Rich Presence) …
+    pub discord_enabled: bool,
+    /// … including the name of the show.
+    pub discord_show_name: bool,
 }
 
 impl Default for Settings {
@@ -154,6 +158,8 @@ impl Default for Settings {
             tempo_reference_bpm: 120.0,
             timecode_mtc: false,
             timecode_artnet: false,
+            discord_enabled: false,
+            discord_show_name: false,
         }
     }
 }

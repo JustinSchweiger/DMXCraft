@@ -45,6 +45,7 @@ a sound player and a live 3D visualizer. Output goes through inexpensive USB-DMX
 | 🎹 **Control** | Keyboard, MIDI and a freely designed touch surface, also as a touch remote on a phone or tablet |
 | ⏱️ **Sync** | OSC input (e.g. from DJ software) and feedback output to controllers, tempo from Ableton Link, SUPER SCENES that chase MIDI or Art-Net timecode |
 | 📺 **OBS** | Play videos from SUPER SCENES in an OBS browser source in sync with sound and light, and switch OBS scenes or show and hide sources with blocks picked from the scenes and sources your OBS has |
+| 💬 **Discord** | Optional Rich Presence: show in your Discord status what you are doing in DMXCraft |
 | 🤖 **AI assistant** | Built-in MCP server: let an AI assistant patch fixtures and program scenes |
 | 🔌 **Output** | As many universes as your patch needs, over USB-DMX (Open DMX / FTDI, Enttec DMX USB Pro and compatibles, Velleman VM116, uDMX), Art-Net or sACN, or simulation |
 | 💾 **Safe** | Auto-save in the background, recovery of unsaved changes after a crash, crash log (`crash.log` in the settings folder) |
@@ -158,6 +159,7 @@ sudo udevadm control --reload-rules
 | [SOUND.md](docs/SOUND.md) | Sound player and pads |
 | [OBS.md](docs/OBS.md) | OBS integration |
 | [SYNC.md](docs/SYNC.md) | OSC input, Ableton Link tempo and timecode |
+| [DISCORD.md](docs/DISCORD.md) | Discord status (Rich Presence) |
 | [MCP.md](docs/MCP.md) | Connecting an AI assistant over MCP |
 
 ## Build from source

@@ -37,10 +37,11 @@ pub enum Tab {
     Sync,
     Remote,
     Ai,
+    Discord,
 }
 
 impl Tab {
-    const ALL: [Tab; 10] = [
+    const ALL: [Tab; 11] = [
         Tab::General,
         Tab::Customize,
         Tab::Startup,
@@ -51,6 +52,7 @@ impl Tab {
         Tab::Sync,
         Tab::Remote,
         Tab::Ai,
+        Tab::Discord,
     ];
 
     fn label(self) -> &'static str {
@@ -65,6 +67,7 @@ impl Tab {
             Tab::Sync => t("Sync"),
             Tab::Remote => t("Remote"),
             Tab::Ai => t("MCP"),
+            Tab::Discord => t("Discord"),
         }
     }
 
@@ -80,6 +83,7 @@ impl Tab {
             Tab::Sync => Icon::Clock,
             Tab::Remote => Icon::Remote,
             Tab::Ai => Icon::Robot,
+            Tab::Discord => Icon::Discord,
         }
     }
 }
@@ -120,6 +124,7 @@ pub struct SettingsCx<'a> {
     pub midi_outputs: &'a [String],
     pub obs: &'a crate::obs::Obs,
     pub sync: &'a crate::sync::Sync,
+    pub discord: &'a crate::discord::Discord,
 }
 
 impl SettingsWindow {
@@ -175,6 +180,7 @@ impl SettingsWindow {
                             Tab::Sync => sync(ui, cx.settings, cx.engine, cx.sync, &mut ch),
                             Tab::Remote => remote(ui, cx.settings, cx.remote, &mut ch),
                             Tab::Ai => ai(ui, cx.settings, cx.mcp, &mut ch),
+                            Tab::Discord => discord(ui, cx.settings, cx.discord, &mut ch),
                         }
                     });
             });
@@ -313,6 +319,58 @@ fn ai(ui: &mut Ui, s: &mut Settings, status: &crate::mcp::McpStatus, ch: &mut Se
     hint(
         ui,
         t("Claude Desktop starts DMXCraft with the argument “mcp” as a bridge; DMXCraft itself must be running with the server switched on. Changes made by the AI can be undone with Ctrl+Z; while DMXCraft is locked the AI may only read."),
+    );
+}
+
+/// Discord Rich Presence: on/off, show name, status and what others see.
+fn discord(
+    ui: &mut Ui,
+    s: &mut Settings,
+    link: &crate::discord::Discord,
+    ch: &mut SettingsChanges,
+) {
+    use crate::discord::Status;
+    section(ui, t("Discord"));
+    ch.save |= ui
+        .add(Toggle::new(
+            &mut s.discord_enabled,
+            t("Show DMXCraft in my Discord status"),
+        ))
+        .changed();
+    ui.add_enabled_ui(s.discord_enabled, |ui| {
+        ch.save |= ui
+            .add(Toggle::new(
+                &mut s.discord_show_name,
+                t("Show the name of the show"),
+            ))
+            .changed();
+    });
+    ui.add_space(theme::SP_S);
+    form(ui, "settings_discord", |f| {
+        f.row(t("Status"), |ui| {
+            let (text, color) = match link.status() {
+                Status::Off => (t("off").to_string(), theme::text_dim()),
+                Status::Connecting => (t("Connecting …").to_string(), theme::text_dim()),
+                Status::NotRunning => (t("Discord is not running").to_string(), theme::WARN),
+                Status::Connected(user) => (tr!("connected as {user}", user = user), theme::OK),
+                Status::Error(e) => (tr!("Error: {e}", e = e), theme::DANGER),
+            };
+            ui.label(egui::RichText::new(text).color(color));
+        });
+        if let Some(a) = link.activity() {
+            f.row(t("Others see"), |ui| {
+                let text = match &a.state {
+                    Some(state) => format!("{}\n{state}", a.details),
+                    None => a.details.clone(),
+                };
+                ui.label(egui::RichText::new(text).color(theme::text_dim()));
+            });
+        }
+    });
+    ui.add_space(theme::SP_S);
+    hint(
+        ui,
+        t("Shows the open tab, the number of running scenes and the time since the start. Works with the Discord app on this computer, not with Discord in the browser."),
     );
 }
 

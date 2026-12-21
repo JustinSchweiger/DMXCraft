@@ -52,6 +52,7 @@ pub enum Icon {
     Magnifier,
     /// AI assistant (MCP).
     Robot,
+    Discord,
     Cube,
     Levels,
     Builder,
@@ -145,6 +146,7 @@ impl Icon {
             Icon::ZoomOut => Some(("\u{E30E}", false)),
             Icon::ZoomReset | Icon::Magnifier => Some(("\u{E30C}", false)),
             Icon::Robot => Some(("\u{E762}", false)),
+            Icon::Discord => Some(("\u{E61A}", false)),
             Icon::Cube => Some(("\u{E1DA}", false)),
             Icon::Levels => Some(("\u{E150}", false)),
             Icon::Builder => Some(("\u{E5D4}", false)),

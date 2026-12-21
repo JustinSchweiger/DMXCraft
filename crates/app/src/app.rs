@@ -93,6 +93,8 @@ pub struct DmxCraftApp {
     mapper: crate::mapping::Mapper,
     /// OSC input, tempo and timecode sync.
     sync: crate::sync::Sync,
+    /// Discord Rich Presence.
+    discord: crate::discord::Discord,
     /// 3D visualizer.
     viz: crate::viz::VizView,
     /// Profile Builder (separate window).
@@ -217,6 +219,7 @@ impl DmxCraftApp {
             remote: crate::remote::RemoteLink::default(),
             mapper: crate::mapping::Mapper::default(),
             sync: crate::sync::Sync::default(),
+            discord: crate::discord::Discord::default(),
             viz: crate::viz::VizView::default(),
             builder: Default::default(),
             usb_ports: Vec::new(),
@@ -891,6 +894,7 @@ impl DmxCraftApp {
                     midi_outputs: &self.mapper.midi.output_names,
                     obs: &self.state.obs,
                     sync: &self.sync,
+                    discord: &self.discord,
                 },
             );
             drop(e);
@@ -1108,6 +1112,15 @@ impl eframe::App for DmxCraftApp {
             } else {
                 self.state.info(msg);
             }
+        }
+
+        // ----- Discord status -----
+        {
+            let e = Self::lock(&self.engine);
+            let name = self.display_name(&e);
+            let running = e.active_scenes().len();
+            self.discord
+                .update(&self.settings, self.state.mode, &name, running);
         }
 
         // ----- AI assistant (MCP) -----

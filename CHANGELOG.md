@@ -6,6 +6,9 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+### Added
+- Discord: DMXCraft can show in your Discord status what you are doing (open tab, number of running scenes, elapsed time). It is off by default; switch it on under Edit, Settings, Discord. The name of the show is only shown if you allow it with a second switch.
+
 ## v1.8.0 - 2026-12-09
 
 ### Added

@@ -31,6 +31,7 @@ crates/app     user interface
   src/viz/       3D visualizer (wgpu): render.rs, shader.wgsl, rig.rs, panels.rs, gltf_import.rs – docs/VISUALIZER.md
   src/sound.rs   playback of the SOUND tab (players, pads), view in views/sound.rs – docs/SOUND.md
   src/obs.rs     OBS integration (obs-websocket 5): video blocks, OBS actions – docs/OBS.md
+  src/discord.rs  Discord Rich Presence over the local Discord client – docs/DISCORD.md
   src/video_out.rs  video output page for an OBS browser source (follows the timeline clock)
   src/sync/      OSC input (osc.rs), Ableton Link tempo (link.rs), timecode listeners and
                  chase thread (mod.rs); decoding and chase logic in core/src/timecode.rs – docs/SYNC.md
