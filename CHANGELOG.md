@@ -6,6 +6,8 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+## v1.9.0 - 2026-12-21
+
 ### Added
 - Discord: DMXCraft can show in your Discord status what you are doing (open tab, number of running scenes, elapsed time). It is off by default; switch it on under Edit, Settings, Discord. The name of the show is only shown if you allow it with a second switch.
 - Stream Deck: DMXCraft runs Elgato Stream Decks directly over USB, without Elgato's program. The keys show name, color and state of their scenes and everything else a touch button can trigger. Supported are the Stream Deck, XL, Mini, Neo, +, + XL and the Pedal; several devices at once show their own pages. State and brightness are under Edit, Settings, Stream Deck.
