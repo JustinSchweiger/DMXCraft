@@ -23,9 +23,10 @@ impl VizView {
     ) -> Result<dmxcraft_mcp::VizReply, String> {
         let room = cx.engine.show().venue.size;
         if self.camera.is_none() || self.room != room {
-            self.camera = Some(OrbitCamera::for_room(room));
+            self.camera = Some(OrbitCamera::for_show(cx.engine.show()));
             self.room = room;
         }
+        let base = OrbitCamera::for_show(cx.engine.show());
         match action {
             "get" => Ok((self.info(cx), None)),
             "set" => {
@@ -39,7 +40,7 @@ impl VizView {
                 }
                 let points = cx.engine.show().venue.cameras.clone();
                 if let Some(c) = args.get("camera") {
-                    let cam = apply_camera(self.camera.expect("camera"), room, &points, c)?;
+                    let cam = apply_camera(self.camera.expect("camera"), base, room, &points, c)?;
                     // move there visibly when the window is open
                     self.fly_to(cam);
                     if !cx.state.viz_window {
@@ -53,7 +54,9 @@ impl VizView {
                         return Err("save_point needs a name".into());
                     }
                     let cam = match args.get("camera") {
-                        Some(c) => apply_camera(self.camera.expect("camera"), room, &points, c)?,
+                        Some(c) => {
+                            apply_camera(self.camera.expect("camera"), base, room, &points, c)?
+                        }
                         None => self.camera.expect("camera"),
                     };
                     let list = &mut cx.engine.show_mut().venue.cameras;
@@ -77,7 +80,7 @@ impl VizView {
                 let mut cam = self.camera.expect("camera");
                 if let Some(c) = args.get("camera") {
                     let points = cx.engine.show().venue.cameras.clone();
-                    cam = apply_camera(cam, room, &points, c)?;
+                    cam = apply_camera(cam, base, room, &points, c)?;
                 }
                 let dim = |k: &str, d: u64, lo: u64, hi: u64| {
                     args.get(k)
@@ -182,6 +185,7 @@ fn find_point(list: &[CameraPreset], v: &Value) -> Option<usize> {
 /// so “front” looks from +z.
 fn apply_camera(
     mut cam: OrbitCamera,
+    base: OrbitCamera,
     room: [f32; 3],
     points: &[CameraPreset],
     c: &Value,
@@ -199,7 +203,6 @@ fn apply_camera(
         })?;
         cam = OrbitCamera::from_preset(&points[i]);
     }
-    let base = OrbitCamera::for_room(room);
     let [w, h, d] = room;
     let far = (w.max(d)) * 1.1 + h;
     if let Some(v) = c.get("view").and_then(Value::as_str) {
@@ -273,10 +276,11 @@ mod tests {
     #[test]
     fn camera_views_and_values() {
         let room = [10.0, 5.0, 8.0];
-        let c = OrbitCamera::for_room(room);
-        let top = apply_camera(c, room, &[], &json!({ "view": "top" })).unwrap();
+        let c = OrbitCamera::for_show(&dmxcraft_core::Show::new("t", 1));
+        let top = apply_camera(c, c, room, &[], &json!({ "view": "top" })).unwrap();
         assert!(top.pitch > 80.0);
         let f = apply_camera(
+            c,
             c,
             room,
             &[],
@@ -288,21 +292,21 @@ mod tests {
         assert_eq!(f.target, Vec3::new(1.0, 2.0, 3.0));
         // from the front: eye on the audience side (+z)
         assert!(
-            apply_camera(c, room, &[], &json!({ "view": "front" }))
+            apply_camera(c, c, room, &[], &json!({ "view": "front" }))
                 .unwrap()
                 .eye()
                 .z
                 > 0.0
         );
-        assert!(apply_camera(c, room, &[], &json!({ "view": "sideways" })).is_err());
+        assert!(apply_camera(c, c, room, &[], &json!({ "view": "sideways" })).is_err());
         assert_eq!(quality("Hoch"), Some(Quality::High));
         // Camera point by name or number
         let pts = vec![top.to_preset("Stage")];
-        let p = apply_camera(c, room, &pts, &json!({ "point": "stage" })).unwrap();
+        let p = apply_camera(c, c, room, &pts, &json!({ "point": "stage" })).unwrap();
         assert!(p.near(&top));
-        assert!(apply_camera(c, room, &pts, &json!({ "point": 1 }))
+        assert!(apply_camera(c, c, room, &pts, &json!({ "point": 1 }))
             .unwrap()
             .near(&top));
-        assert!(apply_camera(c, room, &pts, &json!({ "point": "x" })).is_err());
+        assert!(apply_camera(c, c, room, &pts, &json!({ "point": "x" })).is_err());
     }
 }

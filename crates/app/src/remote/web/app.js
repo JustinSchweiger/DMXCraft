@@ -496,6 +496,41 @@ function xyOf(i) {
   return state && state.xy[i.id];
 }
 
+// live tracking: room map and height bar of the target touched last (same
+// split as tracking_parts in views/touch/paint.rs)
+const currentTarget = new Map();   // item -> tracker id
+function trackingParts(f) {
+  const list = (state && state.trackers) || [];
+  if (!list.length || f.w < 180 || f.h < 100) return { map: f, travel: null };
+  const x = f.x + f.w - 34;
+  return {
+    map: { x: f.x, y: f.y, w: f.w - 42, h: f.h },
+    travel: { x, y: f.y + 18, w: 34, h: f.h - 18 },
+  };
+}
+function currentOf(i) {
+  const list = trackersOf(i);
+  return list.find((t) => t.id === currentTarget.get(i.id)) || list[0];
+}
+function heightMove(i, id, pt, now) {
+  const tr = trackingParts(contentRect(rectOf(i), i)).travel;
+  if (!tr || !layout.room) return;
+  const y = Math.round(clamp((tr.y + tr.h - pt.y) / tr.h, 0, 1) * layout.room.top * 1000) / 1000;
+  setTrack(i, id, { y });
+  (now ? sendNow : send)({ t: "track_height", item: i.id, tracker: id, y });
+}
+function paintHeight(i, tr) {
+  const t = currentOf(i);
+  if (!t || !layout.room) return;
+  const y = tr.y + tr.h * (1 - clamp(t.y / layout.room.top, 0, 1));
+  g.font = font(12); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = t.color;
+  g.fillText(`${t.y.toFixed(1)} m`, tr.x + tr.w / 2, tr.y - 11);
+  g.fillStyle = th.bg; rr(tr.x, tr.y, tr.w, tr.h, 4); g.fill();
+  g.fillStyle = alpha(t.color, 0.45); g.fillRect(tr.x, y, tr.w, tr.y + tr.h - y);
+  g.lineWidth = 1; g.strokeStyle = th.border; rr(tr.x + 0.5, tr.y + 0.5, tr.w - 1, tr.h - 1, 4); g.stroke();
+  g.fillStyle = t.color; g.fillRect(tr.x, clamp(y - 1, tr.y, tr.y + tr.h - 2), tr.w, 2);
+}
+
 // Live-Verfolgung: Raum von oben, eingepasst in das Feld (wie RoomMap in
 // views/control/tracking.rs)
 function roomMap(f) {
@@ -528,7 +563,7 @@ function trackersOf(i) {
   const now = performance.now();
   return list.map((t) => {
     const o = l.tracks[t.id];
-    return o && (o.active || o.until > now) ? Object.assign({}, t, { x: o.x, z: o.z }) : t;
+    return o && (o.active || o.until > now) ? Object.assign({}, t, { x: o.x ?? t.x, y: o.y ?? t.y, z: o.z ?? t.z }) : t;
   });
 }
 
@@ -549,7 +584,7 @@ function heldTargets(i) {
 }
 
 function targetAt(i, pt) {
-  const m = roomMap(contentRect(rectOf(i), i));
+  const m = roomMap(trackingParts(contentRect(rectOf(i), i)).map);
   if (!m) return null;
   let best = null, bestD = 28 / scale;
   const held = heldTargets(i);
@@ -968,7 +1003,9 @@ function paintItem(i, r, hot) {
     }
     case "tracking": {
       panel(i, r);
-      paintRoom(i, contentRect(r, i));
+      const parts = trackingParts(contentRect(r, i));
+      paintRoom(i, parts.map);
+      if (parts.travel) paintHeight(i, parts.travel);
       break;
     }
     case "xy": {
@@ -1177,11 +1214,22 @@ cv.addEventListener("pointerdown", (ev) => {
       break;
     case "tracking": {
       // Ziel ziehen verschiebt es, Antippen schaltet das Folgen
+      const bar = trackingParts(contentRect(r, i)).travel;
+      const cur = currentOf(i);
+      if (bar && cur && pt.x >= bar.x - 4) {
+        ptr.tracker = cur.id;
+        ptr.height = true;
+        setLocal(i, { active: true });
+        setTrack(i, cur.id, { active: true, x: undefined, z: undefined });
+        heightMove(i, cur.id, pt, true);
+        break;
+      }
       const t = targetAt(i, pt);
       if (t) {
+        currentTarget.set(i.id, t.id);
         ptr.tracker = t.id;
         setLocal(i, { active: true });
-        setTrack(i, t.id, { active: true, x: t.x, z: t.z });
+        setTrack(i, t.id, { active: true, x: t.x, y: undefined, z: t.z });
       } else {
         pointers.delete(ev.pointerId);
         if (scrollable()) pan = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, px: panX, py: panY };
@@ -1234,9 +1282,10 @@ cv.addEventListener("pointermove", (ev) => {
       fieldMove(i, r, pt, false);
       break;
     case "tracking": {
+      if (ptr.height) { heightMove(i, ptr.tracker, pt, false); break; }
       if (!ptr.moved && Math.hypot(ev.clientX - ptr.cx, ev.clientY - ptr.cy) < 8) break;
       ptr.moved = true;
-      const m = roomMap(contentRect(r, i));
+      const m = roomMap(trackingParts(contentRect(r, i)).map);
       if (!m) break;
       const [x, z] = m.toRoom(pt.x, pt.y);
       setTrack(i, ptr.tracker, { x, z });
@@ -1255,7 +1304,7 @@ function release(ev) {
   // another finger still on the same element: it stays active
   const still = [...pointers.values()].some((p) => p.item.id === i.id);
   if (i.kind === "tracking") {
-    if (ptr.moved) {
+    if (ptr.moved || ptr.height) {
       flush();
       setTrack(i, ptr.tracker, { active: false, until: performance.now() + 600 });
     } else {
@@ -1315,7 +1364,7 @@ function fieldMove(i, r, pt, now) {
   const f = contentRect(r, i);
   const x = clamp((pt.x - f.x) / f.w, 0, 1), y = clamp((pt.y - f.y) / f.h, 0, 1);
   if (i.kind === "color") {
-    const rgb = hsToRgb(Math.min(x, 0.9999), 1 - y);
+    const rgb = hsToRgb(Math.min(x, 0.996), 1 - y);
     setLocal(i, { rgb });
     (now ? sendNow : send)({ t: "color", item: i.id, rgb });
   } else {

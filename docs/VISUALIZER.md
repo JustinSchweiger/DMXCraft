@@ -128,7 +128,10 @@ second screen; fullscreen via the button at the top right).
   turn the housing. *Hang on nearest truss* moves them below the closest
   truss; *From the stage plan* makes the placement automatic again.
 * Fixtures without their own 3D placement are placed automatically below the
-  ceiling according to the stage plan.
+  ceiling according to the stage plan. The plan is the room from above: up in
+  the plan is the back of the room (−z), away from the default camera. Shows
+  from before 1.10 that already have fixtures placed in 3D keep their old
+  direction and default camera, so nothing in them moves.
 
 ## Camera points
 

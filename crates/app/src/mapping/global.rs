@@ -12,9 +12,6 @@ use dmxcraft_core::{Engine, LoopMode};
 use super::UiFire;
 use crate::state::{AppState, ProgrammerMode};
 
-/// Highest target height (m), as in the tracking view.
-const MAX_HEIGHT: f32 = 3.0;
-
 /// What an input on a control means.
 #[derive(Clone, Copy)]
 enum Input {
@@ -107,9 +104,10 @@ fn tracking(fires: &mut HashMap<u64, UiFire>, states: &mut HashMap<u64, bool>, e
         if let Some(v) = fader(fires, states, &key("z"), norm(tr.target[2], zr)) {
             edit(e, &|t| t.target[2] = zr[0] + v * (zr[1] - zr[0]));
         }
-        let height = (tr.target[1] / MAX_HEIGHT).clamp(0.0, 1.0);
+        let top = e.show().tracking_height();
+        let height = (tr.target[1] / top).clamp(0.0, 1.0);
         if let Some(v) = fader(fires, states, &key("y"), height) {
-            edit(e, &|t| t.target[1] = v * MAX_HEIGHT);
+            edit(e, &|t| t.target[1] = v * top);
         }
         if let Some(v) = fader(fires, states, &key("dimmer"), tr.dimmer) {
             edit(e, &|t| t.dimmer = v);

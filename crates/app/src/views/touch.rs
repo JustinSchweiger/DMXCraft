@@ -48,6 +48,8 @@ const PAD: f32 = 10.0;
 const PANEL_W: f32 = 300.0;
 /// LIVE TRACKING: how close (pixels) a touch must be to grab a target.
 const TARGET_GRAB: f32 = 28.0;
+/// Hue at the right edge of the color field.
+const MAX_HUE: f32 = 0.996;
 /// Grid steps (pixels at 100 %).
 const GRID_STEPS: [f32; 6] = [12.0, 18.0, 24.0, 36.0, 48.0, 72.0];
 
@@ -1042,12 +1044,11 @@ impl TouchView {
             TouchKind::Color => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
                 let field = content_rect(rect, item);
-                if let Some(pos) = resp.interact_pointer_pos().filter(|p| {
-                    (resp.dragged() || resp.clicked()) && field.expand(4.0).contains(*p)
-                }) {
-                    let h = ((pos.x - field.left()) / field.width()).clamp(0.0, 1.0);
-                    let s = 1.0 - ((pos.y - field.top()) / field.height()).clamp(0.0, 1.0);
-                    let rgb = egui::ecolor::Hsva::new(h, s, 1.0, 1.0).to_srgb();
+                if let Some((x, y)) = field_pos(ui, &resp, field) {
+                    // not quite 1: that is red again, the marker would jump
+                    // to the left edge
+                    let h = x.min(MAX_HUE);
+                    let rgb = egui::ecolor::Hsva::new(h, 1.0 - y, 1.0, 1.0).to_srgb();
                     set_color(cx.engine, &item.fixtures, [rgb[0], rgb[1], rgb[2]]);
                 }
                 paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
@@ -1055,11 +1056,7 @@ impl TouchView {
             TouchKind::Xy => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
                 let field = content_rect(rect, item);
-                if let Some(pos) = resp.interact_pointer_pos().filter(|p| {
-                    (resp.dragged() || resp.clicked()) && field.expand(4.0).contains(*p)
-                }) {
-                    let x = ((pos.x - field.left()) / field.width()).clamp(0.0, 1.0);
-                    let y = ((pos.y - field.top()) / field.height()).clamp(0.0, 1.0);
+                if let Some((x, y)) = field_pos(ui, &resp, field) {
                     set_position(cx.engine, &item.fixtures, x, y);
                 }
                 paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
@@ -1067,12 +1064,28 @@ impl TouchView {
             TouchKind::Tracking => {
                 // drag a target to move it, tap it to switch following
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
-                let map = RoomMap::new(cx.engine.show(), content_rect(rect, item));
+                let (field, bar) = tracking_parts(cx.engine.show(), content_rect(rect, item));
+                let map = RoomMap::new(cx.engine.show(), field);
+                // height bar: moves the target touched last up and down
+                if let Some(travel) = bar.map(height_travel) {
+                    let y = field_pos(ui, &resp, travel).map(|(_, y)| 1.0 - y);
+                    let id = current_target(ui.ctx(), cx.engine.show(), item.id);
+                    if let (Some(y), Some(id)) = (y, id) {
+                        let top = cx.engine.show().tracking_height();
+                        if let Some(t) = cx.engine.show_mut().tracker_mut(id) {
+                            t.target[1] = y * top;
+                        }
+                    }
+                }
+                let on_map = |p: &Pos2| bar.is_none_or(|b| p.x < b.left() - 4.0);
                 if resp.drag_started() {
-                    let origin = ui.input(|i| i.pointer.press_origin());
+                    let origin = ui.input(|i| i.pointer.press_origin()).filter(on_map);
                     self.track_drag = origin
                         .and_then(|o| map.target_at(cx.engine.show(), o, TARGET_GRAB))
                         .map(|tr| (item.id, tr));
+                    if let Some((_, tr)) = self.track_drag {
+                        set_current_target(ui.ctx(), item.id, tr);
+                    }
                 }
                 let dragging = self.track_drag.filter(|(i, _)| *i == item.id);
                 if let (Some((_, tr)), Some(pos)) = (dragging, resp.interact_pointer_pos()) {
@@ -1090,7 +1103,11 @@ impl TouchView {
                 if resp.clicked() {
                     let hit = resp
                         .interact_pointer_pos()
+                        .filter(on_map)
                         .and_then(|pos| map.target_at(cx.engine.show(), pos, TARGET_GRAB));
+                    if let Some(tr) = hit {
+                        set_current_target(ui.ctx(), item.id, tr);
+                    }
                     if let Some(t) = hit.and_then(|tr| cx.engine.show_mut().tracker_mut(tr)) {
                         t.active = !t.active;
                     }
@@ -2138,6 +2155,67 @@ mod tests {
         let page = &e.show().touch.pages[0];
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].control, Some(Control::Blackout));
+    }
+
+    /// Press at `from`, move to `to`: last position the field reported.
+    fn drag_in_field(field: Rect, from: Pos2, to: Pos2) -> Option<(f32, f32)> {
+        let ctx = egui::Context::default();
+        let mut got = None;
+        let press = |pos| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        };
+        let frames = [
+            vec![egui::Event::PointerMoved(from)],
+            vec![press(from)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+        ];
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let rect = field.expand(30.0);
+                let resp = ui.interact(rect, egui::Id::unique("f"), Sense::click_and_drag());
+                got = field_pos(ui, &resp, field).or(got);
+            });
+            out.textures_delta.clear();
+        }
+        got
+    }
+
+    #[test]
+    fn dragging_past_the_edge_reaches_the_edge() {
+        let field = Rect::from_min_max(pos2(100.0, 100.0), pos2(200.0, 200.0));
+        let at = |from, to| drag_in_field(field, from, to);
+        assert_eq!(at(pos2(150.0, 150.0), pos2(390.0, 10.0)), Some((1.0, 0.0)));
+        assert_eq!(at(pos2(150.0, 150.0), pos2(20.0, 390.0)), Some((0.0, 1.0)));
+        // started on the label above the field: nothing happens
+        assert_eq!(at(pos2(150.0, 80.0), pos2(150.0, 150.0)), None);
+    }
+
+    #[test]
+    fn height_bar_only_with_a_target_and_room() {
+        let mut show = Show::new("T", 1);
+        let field = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 280.0));
+        assert_eq!(tracking_parts(&show, field), (field, None));
+        let id = show.add_tracker("A", Vec::new());
+        let (map, bar) = tracking_parts(&show, field);
+        assert!(map.right() < bar.unwrap().left());
+        let small = Rect::from_min_size(Pos2::ZERO, vec2(150.0, 280.0));
+        assert_eq!(tracking_parts(&show, small), (small, None));
+        let ctx = egui::Context::default();
+        assert_eq!(current_target(&ctx, &show, 1), Some(id));
+        let b = show.add_tracker("B", Vec::new());
+        set_current_target(&ctx, 1, b);
+        assert_eq!(current_target(&ctx, &show, 1), Some(b));
+        show.remove_tracker(b);
+        assert_eq!(current_target(&ctx, &show, 1), Some(id));
     }
 
     /// The color swatches need two lines in the edit bar: they stay within

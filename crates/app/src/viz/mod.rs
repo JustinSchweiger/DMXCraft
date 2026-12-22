@@ -556,8 +556,10 @@ impl VizView {
         self.last_show.clone_from(&cx.state.show_path);
         let first = cx.engine.show().venue.cameras.first();
         if self.camera.is_none() || self.room != size || show_changed {
-            self.camera =
-                Some(first.map_or_else(|| OrbitCamera::for_room(size), OrbitCamera::from_preset));
+            self.camera = Some(first.map_or_else(
+                || OrbitCamera::for_show(cx.engine.show()),
+                OrbitCamera::from_preset,
+            ));
             self.room = size;
             self.fly = None;
         } else if reopened {
@@ -620,7 +622,7 @@ impl VizView {
         }
         let cam = self
             .camera
-            .get_or_insert_with(|| OrbitCamera::for_room(self.room));
+            .get_or_insert_with(|| OrbitCamera::for_show(cx.engine.show()));
         let aspect = rect.width() / rect.height().max(1.0);
         // ----- Input -----
         let (scroll, ptr, mods) = ui.input(|i| {

@@ -6,6 +6,16 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+### Added
+- Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
+
+### Changed
+- Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
+
+### Fixed
+- 3D visualizer: fixtures placed automatically from the stage plan are no longer mirrored front to back. Moving a fixture up in the plan moves it away from you in the 3D view. Shows that already have fixtures placed in 3D stay exactly as they are.
+- Touch: dragging past the edge of a color field or XY pad now reaches the edge instead of stopping short of it, and the marker no longer jumps from the right edge to the left.
+
 ## v1.9.0 - 2026-12-21
 
 ### Added

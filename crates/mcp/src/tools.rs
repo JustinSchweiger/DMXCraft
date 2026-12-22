@@ -292,7 +292,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "set_tracker",
         title: "Create/change LIVE TRACKING target",
-        description: "LIVE TRACKING: moving heads follow a point in the room – each gets its own pan/tilt so all beams meet there (above scenes, programmer and live values; only pan/tilt). Without `id` a new target is created. `target` [x, height, z] in meters like the 3D venue (x to the right, z towards the stage side as in get_venue). `active` starts/stops following (released heads fade back to the scenes in 1 s).",
+        description: "LIVE TRACKING: moving heads follow a point in the room – each gets its own pan/tilt so all beams meet there (above scenes, programmer and live values; only pan/tilt). Without `id` a new target is created. `target` [x, height, z] in meters like the 3D venue (x to the right, z as in get_venue). `active` starts/stops following (released heads fade back to the scenes in 1 s).",
         schema: || obj(props! {
             "id": int("Target ID (empty = new)"),
             "name": string("Name"),

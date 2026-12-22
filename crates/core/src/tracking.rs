@@ -77,6 +77,9 @@ fn white() -> [u8; 3] {
 /// Default height of the target: chest height of a person.
 pub const DEFAULT_HEIGHT: f32 = 1.3;
 
+/// Targets can always be raised at least this far (m), also in low rooms.
+const MIN_TOP_HEIGHT: f32 = 3.0;
+
 impl Show {
     pub fn tracker(&self, id: u32) -> Option<&Tracker> {
         self.trackers.iter().find(|t| t.id == id)
@@ -126,6 +129,11 @@ impl Show {
             })
             .max()
             .unwrap_or(0)
+    }
+
+    /// Greatest height (m) of the targets: up to the ceiling, at least 3 m.
+    pub fn tracking_height(&self) -> f32 {
+        self.venue.size[1].max(MIN_TOP_HEIGHT)
     }
 
     /// Room extent (x and z, m) the targets can be moved in.

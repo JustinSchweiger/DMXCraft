@@ -90,7 +90,9 @@ The magnifiers change the view size (click the percentage: 100 %).
 * **XY pad:** sets pan and tilt as live values.
 * **Live tracking:** the room from above with the targets of LIVE TRACKING
   (also in the web remote). Drag a target to move it, tap it to switch
-  following on or off.
+  following on or off. The bar on the right sets the height of the target
+  touched last, up to the ceiling of the room (small elements show only the
+  map).
 
 Controls of LIVE TRACKING, the SOUND tab, the programmer mode, “reset all”
 and the scene sidebar (play/pause, start/end, direction, loop of the selected

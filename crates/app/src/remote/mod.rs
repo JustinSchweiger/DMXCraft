@@ -71,6 +71,8 @@ pub enum Cmd {
         x: f32,
         z: f32,
     },
+    /// LIVE TRACKING: height of a target (m).
+    TrackHeight { item: u32, tracker: u32, y: f32 },
     /// LIVE TRACKING: switch following of a target.
     TrackToggle { item: u32, tracker: u32 },
 }
@@ -255,6 +257,7 @@ fn apply(e: &mut Engine, st: &mut AppState, cmd: &Cmd) {
         | Cmd::Color { item, .. }
         | Cmd::Xy { item, .. }
         | Cmd::Track { item, .. }
+        | Cmd::TrackHeight { item, .. }
         | Cmd::TrackToggle { item, .. } => *item,
     };
     let Some(item) = find_item(&e.show().touch, id).cloned() else {
@@ -287,6 +290,12 @@ fn apply(e: &mut Engine, st: &mut AppState, cmd: &Cmd) {
             if let Some(t) = e.show_mut().tracker_mut(*tracker) {
                 t.target[0] = x.clamp(xr[0], xr[1]);
                 t.target[2] = z.clamp(zr[0], zr[1]);
+            }
+        }
+        (Cmd::TrackHeight { tracker, y, .. }, TouchKind::Tracking) => {
+            let top = e.show().tracking_height();
+            if let Some(t) = e.show_mut().tracker_mut(*tracker) {
+                t.target[1] = y.clamp(0.0, top);
             }
         }
         (Cmd::TrackToggle { tracker, .. }, TouchKind::Tracking) => {
@@ -469,6 +478,7 @@ fn room_json(show: &dmxcraft_core::Show) -> Value {
     json!({
         "x": [round(xr[0]), round(xr[1])],
         "z": [round(zr[0]), round(zr[1])],
+        "top": round(show.tracking_height()),
         "shapes": shapes,
         "heads": heads,
     })
@@ -485,6 +495,7 @@ fn trackers_json(show: &dmxcraft_core::Show) -> Value {
                 "name": t.name,
                 "color": hex(crate::views::control::tracking::color(show, t.id)),
                 "x": round(t.target[0]),
+                "y": round(t.target[1]),
                 "z": round(t.target[2]),
                 "active": t.active,
                 "fixtures": t.fixtures,
@@ -814,6 +825,7 @@ mod tests {
             .unwrap();
         let cmds: Vec<Cmd> = serde_json::from_str(&format!(
             r#"[{{"t":"track","item":{item},"tracker":{tr},"x":1.5,"z":2.0}},
+               {{"t":"track_height","item":{item},"tracker":{tr},"y":99.0}},
                {{"t":"track_toggle","item":{item},"tracker":{tr}}}]"#
         ))
         .unwrap();
@@ -824,6 +836,7 @@ mod tests {
         let t = e.show().tracker(tr).unwrap();
         assert_eq!(t.target[0], 1.5f32.clamp(xr[0], xr[1]));
         assert_eq!(t.target[2], 2.0f32.clamp(zr[0], zr[1]));
+        assert_eq!(t.target[1], e.show().tracking_height());
         assert!(t.active);
         let state = state_json(&e, &st, &HashMap::new(), 1);
         assert_eq!(state["trackers"][0]["id"], tr);

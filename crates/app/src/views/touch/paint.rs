@@ -68,6 +68,86 @@ pub(crate) fn content_rect(rect: Rect, item: &TouchItem) -> Rect {
     Rect::from_min_max(rect.min + vec2(8.0, top), rect.max - vec2(8.0, 8.0))
 }
 
+/// Position (0–1 from the top left) in a color field or XY pad. A drag that
+/// started in the field goes on outside of it, held at the edge.
+pub(crate) fn field_pos(ui: &Ui, resp: &egui::Response, field: Rect) -> Option<(f32, f32)> {
+    let pos = resp.interact_pointer_pos()?;
+    let grab = field.expand(4.0);
+    let inside = if resp.dragged() {
+        ui.input(|i| i.pointer.press_origin())
+            .is_some_and(|o| grab.contains(o))
+    } else {
+        resp.clicked() && grab.contains(pos)
+    };
+    inside.then(|| {
+        (
+            ((pos.x - field.left()) / field.width()).clamp(0.0, 1.0),
+            ((pos.y - field.top()) / field.height()).clamp(0.0, 1.0),
+        )
+    })
+}
+
+/// Live tracking: (room map, height bar of the current target). Without a
+/// target or in a small element only the map. Same as in the web remote.
+pub(crate) fn tracking_parts(show: &Show, field: Rect) -> (Rect, Option<Rect>) {
+    const BAR_W: f32 = 34.0;
+    if show.trackers.is_empty() || field.width() < 180.0 || field.height() < 100.0 {
+        return (field, None);
+    }
+    let bar = Rect::from_min_max(pos2(field.right() - BAR_W, field.top()), field.max);
+    let map = Rect::from_min_max(field.min, pos2(bar.left() - 8.0, field.bottom()));
+    (map, Some(bar))
+}
+
+/// Travel of the height bar (the height in meters stands above it).
+pub(crate) fn height_travel(bar: Rect) -> Rect {
+    Rect::from_min_max(bar.min + vec2(0.0, 18.0), bar.max)
+}
+
+fn current_target_id(item: u32) -> egui::Id {
+    egui::Id::unique(("touch_tracking_current", item))
+}
+
+/// Target the height bar belongs to: the one touched last, otherwise the first.
+pub(crate) fn current_target(ctx: &egui::Context, show: &Show, item: u32) -> Option<u32> {
+    ctx.data(|d| d.get_temp::<u32>(current_target_id(item)))
+        .filter(|id| show.tracker(*id).is_some())
+        .or_else(|| show.trackers.first().map(|t| t.id))
+}
+
+pub(crate) fn set_current_target(ctx: &egui::Context, item: u32, tracker: u32) {
+    ctx.data_mut(|d| d.insert_temp(current_target_id(item), tracker));
+}
+
+/// Height bar of a target.
+fn paint_height(p: &egui::Painter, show: &Show, bar: Rect, tracker: u32) {
+    let Some(t) = show.tracker(tracker) else {
+        return;
+    };
+    let col = crate::views::control::tracking::color(show, tracker);
+    let k = (t.target[1] / show.tracking_height()).clamp(0.0, 1.0);
+    p.text(
+        pos2(bar.center().x, bar.top() + 7.0),
+        Align2::CENTER_CENTER,
+        format!("{:.1} m", t.target[1]),
+        theme::caption(),
+        col,
+    );
+    let travel = height_travel(bar);
+    p.rect_filled(travel, theme::R_S, theme::bg());
+    let y = travel.bottom() - travel.height() * k;
+    let fill = Rect::from_min_max(pos2(travel.left(), y), travel.max);
+    p.rect_filled(fill, theme::R_S, col.gamma_multiply(0.45));
+    p.rect_stroke(
+        travel,
+        theme::R_S,
+        Stroke::new(1.0, theme::border()),
+        StrokeKind::Inside,
+    );
+    let y = y.clamp(travel.top() + 1.0, travel.bottom() - 1.0);
+    p.hline(travel.x_range(), y, Stroke::new(2.0, col));
+}
+
 /// Fader: (track with handle, travel of the handle center).
 pub(crate) fn fader_parts(rect: Rect, horizontal: bool) -> (Rect, Rect) {
     const HANDLE_H: f32 = 34.0;
@@ -555,13 +635,17 @@ pub(crate) fn paint_item(
                     item.text_color.map(theme::rgb).unwrap_or(theme::text()),
                 );
             }
-            let field = content_rect(rect, item);
+            let (field, bar) = tracking_parts(show, content_rect(rect, item));
+            let current = current_target(p.ctx(), show, item.id);
             RoomMap::new(show, field).paint(
                 &p.with_clip_rect(field.expand(2.0)),
                 show,
-                None,
+                bar.and(current),
                 false,
             );
+            if let (Some(bar), Some(id)) = (bar, current) {
+                paint_height(p, show, bar, id);
+            }
         }
     }
 }

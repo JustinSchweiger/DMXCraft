@@ -263,7 +263,8 @@ impl VizView {
         }
         let presets = cx.engine.show().venue.cameras.clone();
         if collapsed {
-            if let Some(i) = self.points_menu(ui, &presets, current, locked) {
+            let home = OrbitCamera::for_show(cx.engine.show());
+            if let Some(i) = self.points_menu(ui, &presets, current, home, locked) {
                 let list = &mut cx.engine.show_mut().venue.cameras;
                 if i < list.len() {
                     list.remove(i);
@@ -339,7 +340,7 @@ impl VizView {
             .on_hover_text(t("Default view"))
             .clicked()
         {
-            self.fly_to(OrbitCamera::for_room(self.room));
+            self.fly_to(OrbitCamera::for_show(cx.engine.show()));
         }
 
         let venue = &mut cx.engine.show_mut().venue;
@@ -368,6 +369,7 @@ impl VizView {
         ui: &mut egui::Ui,
         presets: &[dmxcraft_core::venue::CameraPreset],
         current: Option<OrbitCamera>,
+        home: OrbitCamera,
         locked: bool,
     ) -> Option<usize> {
         let active = presets
@@ -413,7 +415,7 @@ impl VizView {
             }
         });
         match go {
-            Some(None) => self.fly_to(OrbitCamera::for_room(self.room)),
+            Some(None) => self.fly_to(home),
             Some(Some(i)) => {
                 if let Some(p) = presets.get(i) {
                     self.fly_to(OrbitCamera::from_preset(p));

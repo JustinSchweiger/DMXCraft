@@ -15,12 +15,23 @@ pub struct OrbitCamera {
 }
 
 impl OrbitCamera {
-    /// View at an angle from the front and above onto a room of this size.
-    pub fn for_room(size: [f32; 3]) -> Self {
+    /// View at an angle from the front and above onto the room of the show, so
+    /// that up in the stage plan is far away. Older shows with placed fixtures
+    /// keep their view from the other side.
+    pub fn for_show(show: &dmxcraft_core::Show) -> Self {
+        let mut c = Self::for_room(show.venue.size);
+        if !show.plan_from_above {
+            c.yaw = 215.0;
+        }
+        c
+    }
+
+    /// View at an angle from the front (+z) and above onto a room of this size.
+    fn for_room(size: [f32; 3]) -> Self {
         let [w, h, d] = size;
         Self {
             target: Vec3::new(0.0, h * 0.3, 0.0),
-            yaw: 215.0,
+            yaw: 325.0,
             pitch: 32.0,
             distance: (w * w + d * d).sqrt() * 1.05 + h,
             fov: 45.0,
@@ -124,5 +135,17 @@ mod tests {
         let (o, d) = c.ray(Vec2::splat(0.5), 1.5);
         let to = (c.target - o).normalize();
         assert!(d.dot(to) > 0.999);
+    }
+
+    #[test]
+    fn overview_shows_the_plan_unmirrored() {
+        let mut show = dmxcraft_core::Show::new("t", 1);
+        let c = OrbitCamera::for_show(&show);
+        let v = c.view();
+        // plan right (+x) is right in the image, plan up (−z) further away
+        assert!(v.transform_vector3(Vec3::X).x > 0.0);
+        assert!(v.transform_vector3(Vec3::NEG_Z).z < 0.0);
+        show.plan_from_above = false;
+        assert_eq!(OrbitCamera::for_show(&show).yaw, 215.0);
     }
 }

@@ -15,8 +15,6 @@ use crate::ui::widgets::color_picker::color_swatches;
 use crate::ui::widgets::menu::{self, MenuItem};
 use crate::ui::widgets::{text_field, Icon, IconButton, Toggle};
 
-/// Highest target height (m).
-const MAX_HEIGHT: f32 = 3.0;
 const LIST_W: f32 = 310.0;
 const LABEL_W: f32 = 78.0;
 
@@ -39,6 +37,7 @@ fn bar_row(
     key: &str,
     target: &str,
     value: f32,
+    text: Option<&str>,
     col: Color32,
 ) -> Option<f32> {
     let mut out = None;
@@ -53,7 +52,7 @@ fn bar_row(
         );
         let mut v = value;
         let start = ui.cursor().min;
-        let changed = super::scene_props::bar_slider(ui, key, &mut v, true, None, col);
+        let changed = super::scene_props::bar_slider(ui, key, &mut v, true, text, col);
         let rect = Rect::from_min_size(start, vec2(ui.min_rect().right() - start.x, 22.0));
         let mapped = crate::mapping::fader(ui, rect, key, v, || {
             (t("Tracking").to_string(), target.to_string())
@@ -159,6 +158,7 @@ impl TrackingView {
         let name = &tr.name;
         let (xr, zr) = e.show().tracking_area();
         let norm = |v: f32, r: [f32; 2]| ((v - r[0]) / (r[1] - r[0])).clamp(0.0, 1.0);
+        let top = e.show().tracking_height();
         let label = |l: &str| format!("{name}: {l}");
         if let Some(v) = bar_row(
             ui,
@@ -166,6 +166,7 @@ impl TrackingView {
             &format!("tracking/{id}/x"),
             &label(t("Left / right")),
             norm(tr.target[0], xr),
+            None,
             col,
         ) {
             edit(e, id, |t| t.target[0] = xr[0] + v * (xr[1] - xr[0]));
@@ -177,6 +178,7 @@ impl TrackingView {
             &format!("tracking/{id}/z"),
             &label(t("Front / back")),
             norm(tr.target[2], zr),
+            None,
             col,
         ) {
             edit(e, id, |t| t.target[2] = zr[0] + v * (zr[1] - zr[0]));
@@ -187,10 +189,11 @@ impl TrackingView {
             t("Height"),
             &format!("tracking/{id}/y"),
             &label(t("Height")),
-            (tr.target[1] / MAX_HEIGHT).clamp(0.0, 1.0),
+            (tr.target[1] / top).clamp(0.0, 1.0),
+            Some(&format!("{:.1} m", tr.target[1])),
             col,
         ) {
-            edit(e, id, |t| t.target[1] = v * MAX_HEIGHT);
+            edit(e, id, |t| t.target[1] = v * top);
         }
         ui.add_space(theme::SP_XS);
         // own light: dimmer, color
@@ -242,6 +245,7 @@ impl TrackingView {
                 &format!("tracking/{id}/dimmer"),
                 &label(t("Dimmer")),
                 tr.dimmer,
+                None,
                 col,
             ) {
                 edit(e, id, |t| t.dimmer = v);
@@ -320,6 +324,7 @@ impl TrackingView {
                 &format!("tracking/{id}/zoom"),
                 &label(t("Zoom")),
                 tr.zoom,
+                None,
                 col,
             ) {
                 edit(e, id, |t| t.zoom = v);
@@ -470,9 +475,10 @@ impl TrackingView {
                 let under = resp
                     .hover_pos()
                     .and_then(|pos| map.target_at(e.show(), pos, 20.0));
+                let top = e.show().tracking_height();
                 if let Some(id) = under.or(self.current) {
                     edit(e, id, |t| {
-                        t.target[1] = (t.target[1] + wheel * 0.00125).clamp(0.0, MAX_HEIGHT);
+                        t.target[1] = (t.target[1] + wheel * 0.00125).clamp(0.0, top);
                     });
                 }
                 ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);

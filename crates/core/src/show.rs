@@ -774,6 +774,12 @@ pub struct Show {
     /// Venue for the 3D visualizer.
     #[serde(default)]
     pub venue: crate::venue::Venue,
+    /// The stage plan is the room seen from above: plan up = back of the room
+    /// (−z). Missing in shows from before 1.10, whose automatic 3D placement
+    /// mirrored the plan; those with fixtures placed in 3D keep it, so
+    /// nothing in them moves ([`Show::adopt_plan_from_above`]).
+    #[serde(default)]
+    pub plan_from_above: bool,
     /// Keyboard and MIDI mappings.
     #[serde(default, skip_serializing_if = "crate::mapping::Mappings::is_empty")]
     pub mappings: crate::mapping::Mappings,
@@ -816,6 +822,7 @@ impl Show {
             groups: Vec::new(),
             subgroups: Vec::new(),
             venue: crate::venue::Venue::default(),
+            plan_from_above: true,
             mappings: Default::default(),
             touch: Default::default(),
             obs: Default::default(),
@@ -876,7 +883,26 @@ impl Show {
         show.normalize();
         show.refine_channel_kinds();
         show.sync_heads();
+        show.adopt_plan_from_above();
         Ok(show)
+    }
+
+    /// Older shows: use the plan as the view from above, unless a fixture
+    /// already has a saved 3D placement – then everything stays where it is.
+    fn adopt_plan_from_above(&mut self) {
+        if !self.all_fixtures().any(|f| f.place3d.is_some()) {
+            self.plan_from_above = true;
+        }
+    }
+
+    /// Room z per plan y: +1 when the plan is the view from above, −1 in
+    /// older shows with fixtures placed in 3D.
+    fn plan_z_sign(&self) -> f32 {
+        if self.plan_from_above {
+            1.0
+        } else {
+            -1.0
+        }
     }
 
     /// Writes the show. Goes through a temporary file next to it, so a crash
@@ -1301,7 +1327,7 @@ impl Show {
             position: [
                 (px - 0.5) * w * 0.8,
                 (h - 0.35).max(1.5),
-                (0.5 - py) * d * 0.8,
+                (py - 0.5) * d * 0.8 * self.plan_z_sign(),
             ],
             rotation: [0.0; 3],
         }
@@ -1312,7 +1338,7 @@ impl Show {
     /// moving heads that have both a 3D placement and a plan position – the
     /// plan may be drawn rotated or mirrored (e.g. seen from the stage).
     /// Without enough of them, or if they do not match: room x = right,
-    /// room z = up.
+    /// room z = down (up in older shows, see [`Show::plan_from_above`]).
     pub fn plan_axes(&self) -> [[f32; 2]; 2] {
         let pairs: Vec<([f32; 2], [f32; 2])> = self
             .fixtures
@@ -1328,7 +1354,7 @@ impl Show {
                 Some(([p3.position[0], p3.position[2]], pp))
             })
             .collect();
-        let default = [[1.0, 0.0], [0.0, -1.0]];
+        let default = [[1.0, 0.0], [0.0, self.plan_z_sign()]];
         if pairs.len() < 3 {
             return default;
         }
@@ -1866,7 +1892,56 @@ mod tests {
         assert!(x[0] < -0.99 && x[1].abs() < 0.01, "{x:?}");
         assert!(z[1] < -0.99 && z[0].abs() < 0.01, "{z:?}");
         // without both positions: default orientation
-        assert_eq!(Show::new("u", 1).plan_axes(), [[1.0, 0.0], [0.0, -1.0]]);
+        assert_eq!(Show::new("u", 1).plan_axes(), [[1.0, 0.0], [0.0, 1.0]]);
+    }
+
+    /// Old show file: without the field `plan_from_above`.
+    fn reload_as_old(s: &Show) -> Show {
+        let mut v: serde_json::Value = serde_json::from_str(&s.to_json().unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("plan_from_above");
+        Show::from_json(&v.to_string()).unwrap()
+    }
+
+    #[test]
+    fn plan_up_is_the_back_of_the_room() {
+        let mut s = show();
+        let id = s.add_fixture("PAR", "generic/rgbw-par-6ch", 0, 1).unwrap();
+        s.fixture_mut(id).unwrap().plan_pos = Some([0.8, 0.1]);
+        let p = s.placement3d(id).position;
+        assert!(p[0] > 0.0 && p[2] < 0.0, "{p:?}");
+        // an old show without anything placed in 3D gets the same
+        let old = reload_as_old(&s);
+        assert!(old.plan_from_above);
+        assert_eq!(old.placement3d(id).position, p);
+    }
+
+    #[test]
+    fn old_shows_with_saved_placements_stay_as_they_are() {
+        let mut s = show();
+        let placed = s
+            .add_fixture("PAR 1", "generic/rgbw-par-6ch", 0, 1)
+            .unwrap();
+        let auto = s
+            .add_fixture("PAR 2", "generic/rgbw-par-6ch", 0, 13)
+            .unwrap();
+        let place = crate::venue::Placement {
+            position: [1.0, 3.0, 2.0],
+            rotation: [10.0, 0.0, 0.0],
+        };
+        s.fixture_mut(placed).unwrap().place3d = Some(place);
+        s.fixture_mut(auto).unwrap().plan_pos = Some([0.8, 0.1]);
+        let old = reload_as_old(&s);
+        assert_eq!(old.placement3d(placed), place);
+        // the others too: up in the plan = +z as before
+        let d = old.venue.size[2];
+        assert!((old.placement3d(auto).position[2] - 0.4 * d * 0.8).abs() < 1e-4);
+        assert_eq!(old.plan_axes(), [[1.0, 0.0], [0.0, -1.0]]);
+        // still so after saving and loading again
+        let again = Show::from_json(&old.to_json().unwrap()).unwrap();
+        assert_eq!(again, old);
+        // a new show with placed fixtures keeps the new direction
+        let new = Show::from_json(&s.to_json().unwrap()).unwrap();
+        assert!(new.plan_from_above);
     }
     use crate::library::builtin_fixture_types;
 
