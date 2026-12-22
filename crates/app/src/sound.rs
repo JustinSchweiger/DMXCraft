@@ -3,11 +3,10 @@
 //! ([`dmxcraft_core::sound::SoundBoard`]), the runtime state here.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
 use std::time::{Duration, Instant};
 
 use dmxcraft_core::sound::SoundBoard;
-use rodio::{Decoder, OutputStream, Sink, Source};
+use rodio::{OutputStream, Sink, Source};
 
 use crate::audio::{start_player, Player};
 
@@ -383,10 +382,7 @@ impl SoundPlayer {
         let Some(stream) = self.stream() else {
             return;
         };
-        let Some(dec) = File::open(&path)
-            .ok()
-            .and_then(|f| Decoder::try_from(f).ok())
-        else {
+        let Some(dec) = crate::audio::open_decoder(&path) else {
             return;
         };
         let sink = Sink::connect_new(stream.mixer());

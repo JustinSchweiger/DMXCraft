@@ -13,10 +13,13 @@ The release page and the update dialog in the app show these notes.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed
+- SUPER SCENE: the sound of a video always comes on a new track right below the video. If DMXCraft cannot play the sound of a video, a message says so.
 - MOVE FX: a line no longer sits in a frame. Its points can be dragged over the whole pan and tilt range, and dragging the line moves it. With the Points shape the frame no longer limits the points either. Existing effects move as before.
 - Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
 
 ### Fixed
+- SUPER SCENE: the sound of some videos, for example from WhatsApp, was missing because DMXCraft could not read the file. It is read now, also in shows that already contain such a video.
+- SUPER SCENE: a video dropped onto a track with music no longer lies on top of the music, it gets a track of its own.
 - SUPER SCENE: changing the start or length of a video block in the sidebar now also changes its linked sound block.
 - 3D visualizer: fixtures placed automatically from the stage plan are no longer mirrored front to back. Moving a fixture up in the plan moves it away from you in the 3D view. Shows that already have fixtures placed in 3D stay exactly as they are.
 - Touch: dragging past the edge of a color field or XY pad now reaches the edge instead of stopping short of it, and the marker no longer jumps from the right edge to the left.

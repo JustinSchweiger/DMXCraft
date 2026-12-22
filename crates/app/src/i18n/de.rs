@@ -1694,6 +1694,7 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("not running", "läuft nicht"),
     ("Output load", "Auslastung"),
     ("not reachable", "nicht erreichbar"),
+    ("No sound DMXCraft can play in “{name}”", "Kein für DMXCraft abspielbarer Ton in „{name}“"),
     ("{n} blocks", "{n} Blöcke"),
     ("Mixed", "Verschieden"),
     ("mixed", "verschieden"),

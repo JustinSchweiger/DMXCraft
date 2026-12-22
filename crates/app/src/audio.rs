@@ -6,8 +6,6 @@
 //! drifting ones are corrected, finished ones are removed.
 
 use std::collections::{HashMap, HashSet};
-use std::fs::File;
-use std::io::BufReader;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,6 +14,9 @@ use dmxcraft_core::audio::{Analyzer, AudioAnalysis, VERSION};
 use dmxcraft_core::timeline::ClipContent;
 use dmxcraft_core::{Engine, SceneId};
 use rodio::{Decoder, OutputStream, Sink, Source};
+
+mod file;
+pub use file::SoundFile;
 
 /// State of the analysis of a file: running, done or unreadable.
 #[derive(Clone)]
@@ -349,10 +350,19 @@ fn has_audio(s: &dmxcraft_core::Scene) -> bool {
     })
 }
 
-/// Open the file; created from a `File` (not a `BufReader`) so the decoder
-/// can seek (length known, “seekable”).
-pub(crate) fn open_decoder(path: &str) -> Option<Decoder<BufReader<File>>> {
-    Decoder::try_from(File::open(path).ok()?).ok()
+/// Open the file, with its length so the decoder can seek.
+pub(crate) fn decoder(path: &str) -> Result<Decoder<SoundFile>, String> {
+    let (file, len) = SoundFile::open(path).map_err(|e| e.to_string())?;
+    Decoder::builder()
+        .with_data(file)
+        .with_byte_len(len)
+        .with_seekable(true)
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn open_decoder(path: &str) -> Option<Decoder<SoundFile>> {
+    decoder(path).ok()
 }
 
 /// Does the file have a sound track DMXCraft can play (also videos)?
@@ -419,8 +429,7 @@ fn analysis(path: &str) -> Result<AudioAnalysis, String> {
 
 /// Decode the file (mixed to mono) and analyze it.
 fn analyze_file(path: &str) -> Result<AudioAnalysis, String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
-    let dec = Decoder::try_from(file).map_err(|e| e.to_string())?;
+    let dec = decoder(path)?;
     let channels = usize::from(dec.channels()).max(1);
     let mut an = Analyzer::new(dec.sample_rate());
     let (mut sum, mut n) = (0.0f32, 0usize);

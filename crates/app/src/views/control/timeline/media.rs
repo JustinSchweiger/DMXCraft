@@ -42,17 +42,35 @@ pub(crate) fn obs_label(a: &dmxcraft_core::obs::ObsAction) -> String {
     }
 }
 
-/// Create a block from a video file (OBS plays it); returns ID and length.
-/// Video block plus – if the file has sound – a linked sound block on the
-/// media track below (DMXCraft plays the sound, OBS only the picture).
+/// Create a block from a video file (OBS plays the picture); returns ID and
+/// length. Its sound becomes a linked block on a new track right below,
+/// played by DMXCraft. The video goes on track `track` or, if something is
+/// there at that time (the music), on a new one below it.
 pub(crate) fn add_video(tl: &mut Timeline, track: usize, at: u64, path: &str) -> (u32, u64) {
     let (id, len) = add_video_only(tl, track, at, path);
-    let _ = add_video_sound(tl, id);
+    if tl.overlaps(track, at, at + len, id) {
+        tl.add_track_of(Some(track + 1), TrackKind::Media);
+        tl.move_clip_to_track(id, track + 1);
+    }
+    add_video_sound(tl, id);
     (id, len)
 }
 
-/// Sound block for a video block (linked); nothing if the video has no
-/// sound or already has one.
+/// Message when a new video got no sound block.
+pub(crate) fn report_missing_sound(tl: &Timeline, st: &mut AppState, video: u32) {
+    let Some((_, c)) = tl.clip(video) else {
+        return;
+    };
+    if let (ClipContent::Video { path, .. }, None) = (&c.content, c.link) {
+        let name = std::path::Path::new(path)
+            .file_name()
+            .map_or(path.clone(), |n| n.to_string_lossy().into_owned());
+        st.error(tr!("No sound DMXCraft can play in “{name}”", name = name));
+    }
+}
+
+/// Sound block for a video block (linked), always on a new track right below;
+/// nothing if the video has no sound or already has its block.
 pub(crate) fn add_video_sound(tl: &mut Timeline, video: u32) -> bool {
     let Some((ti, c)) = tl.clip(video).map(|(t, c)| (t, c.clone())) else {
         return false;
@@ -69,21 +87,9 @@ pub(crate) fn add_video_sound(tl: &mut Timeline, video: u32) -> bool {
     if c.link.is_some() || !has_sound_cached(path) {
         return false;
     }
-    // media track right below, free at that time – otherwise a new one
-    let free = |t: &dmxcraft_core::timeline::Track| {
-        t.kind == TrackKind::Media
-            && t.clips
-                .iter()
-                .all(|x| x.end_ms() <= c.start_ms || x.start_ms >= c.end_ms())
-    };
-    let track = if tl.tracks.get(ti + 1).is_some_and(free) {
-        ti + 1
-    } else {
-        tl.add_track_of(Some(ti + 1), TrackKind::Media);
-        ti + 1
-    };
+    tl.add_track_of(Some(ti + 1), TrackKind::Media);
     let a = tl.add_clip(
-        track,
+        ti + 1,
         ClipContent::Audio {
             path: path.clone(),
             offset_ms: *offset_ms,
@@ -103,18 +109,24 @@ pub(crate) fn add_video_sound(tl: &mut Timeline, video: u32) -> bool {
     true
 }
 
-/// `audio::has_sound`, remembered per file (opening a video takes a moment).
+/// `audio::has_sound`, remembered per file (opening a video takes a moment)
+/// until the file changes, e.g. because it was still being copied.
 pub(crate) fn has_sound_cached(path: &str) -> bool {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
-    static CACHE: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
+    type State = Option<(u64, Option<std::time::SystemTime>)>;
+    static CACHE: OnceLock<Mutex<HashMap<String, (State, bool)>>> = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(v) = cache.lock().ok().and_then(|c| c.get(path).copied()) {
+    let state: State = std::fs::metadata(path)
+        .ok()
+        .map(|m| (m.len(), m.modified().ok()));
+    let known = cache.lock().ok().and_then(|c| c.get(path).copied());
+    if let Some((_, v)) = known.filter(|(s, _)| *s == state) {
         return v;
     }
     let v = crate::audio::has_sound(path);
     if let Ok(mut c) = cache.lock() {
-        c.insert(path.to_string(), v);
+        c.insert(path.to_string(), (state, v));
     }
     v
 }

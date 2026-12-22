@@ -101,9 +101,11 @@ properties – for preparing a show on a computer without OBS.
 When a video block is added (or a SUPER SCENE with older video blocks is
 shown), DMXCraft checks the file for a sound track (MP4/MOV with AAC and
 other formats the audio decoder reads). If there is one, a linked sound
-block is put on the media track below: DMXCraft plays the sound (sound
+block is put on a new track right below the video: DMXCraft plays the sound (sound
 master, mute, fade out, MIDI faders, beat analysis and audio triggers work
 as for any sound block) and OBS shows the picture muted. Linked blocks move,
 trim, split, select and delete together; “Unlink video and sound” in the
 block menu separates them (the video stays muted in OBS, the sound block
 keeps playing in DMXCraft and can be moved or deleted on its own).
+If DMXCraft finds no sound it can play (silent videos, MKV, WebM, AVI), a
+message says so and OBS plays whatever sound the video has.

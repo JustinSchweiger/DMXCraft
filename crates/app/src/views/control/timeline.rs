@@ -1101,7 +1101,9 @@ impl TimelineView {
                         continue;
                     }
                     if is_video(path) {
-                        at += add_video(&mut tl, ti, at, &path.to_string_lossy()).1;
+                        let (id, len) = add_video(&mut tl, ti, at, &path.to_string_lossy());
+                        report_missing_sound(&tl, st, id);
+                        at += len;
                     } else {
                         let (id, len) = add_audio(&mut tl, ti, at, &path.to_string_lossy());
                         if first && self.pending_grid.is_none() {

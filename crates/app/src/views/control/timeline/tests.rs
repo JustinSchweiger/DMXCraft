@@ -500,3 +500,86 @@ fn toolbar_adds_leave_the_upper_light_tracks_alone() {
     full.tracks.truncate(1);
     assert_eq!(default_media_track(&full), 1);
 }
+/// Block of a file that is long enough to be in the way.
+fn music(tl: &mut Timeline, track: usize) -> u32 {
+    let content = ClipContent::Audio {
+        path: "song.mp3".into(),
+        offset_ms: 0,
+        length_ms: 180_000,
+        grid: None,
+        segment_grids: Vec::new(),
+        triggers: Vec::new(),
+    };
+    tl.add_clip(track, content, 0, 180_000)
+}
+
+/// A file DMXCraft finds sound in (the name decides that it is a video).
+fn sound_video(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(name);
+    let data = vec![0u8; 8000 * 2];
+    let mut f = b"RIFF".to_vec();
+    f.extend((36 + data.len() as u32).to_le_bytes());
+    f.extend(b"WAVEfmt ");
+    f.extend(16u32.to_le_bytes());
+    for v in [1u16, 1] {
+        f.extend(v.to_le_bytes());
+    }
+    f.extend(8000u32.to_le_bytes());
+    f.extend(16000u32.to_le_bytes());
+    for v in [2u16, 16] {
+        f.extend(v.to_le_bytes());
+    }
+    f.extend(b"data");
+    f.extend((data.len() as u32).to_le_bytes());
+    f.extend(data);
+    std::fs::write(&path, f).unwrap();
+    path
+}
+
+#[test]
+fn a_video_next_to_music_gets_its_own_tracks() {
+    let file = sound_video("dmxcraft_beside_music.mp4");
+    let path = file.to_string_lossy();
+    let mut tl = Rig::new().tl().clone();
+    let m = tl.tracks.len();
+    tl.add_track_of(None, TrackKind::Media);
+    let song = music(&mut tl, m);
+    // an empty media track below is not taken either
+    let spare = tl.add_track_of(None, TrackKind::Media);
+
+    // dropped right onto the music, twice
+    for _ in 0..2 {
+        let before = tl.tracks.len();
+        let (video, _) = add_video(&mut tl, m, 1000, &path);
+        assert_eq!(tl.tracks.len(), before + 2);
+        let (ti, v) = tl.clip(video).unwrap();
+        assert_eq!(ti, m + 1, "below the music");
+        let sound = &tl.tracks[ti + 1];
+        assert_eq!((sound.kind, sound.clips.len()), (TrackKind::Media, 1));
+        assert!(
+            matches!(&sound.clips[0].content, ClipContent::Audio { path: p, .. } if *p == path)
+        );
+        assert_eq!(sound.clips[0].link, v.link);
+        assert!(v.link.is_some());
+        assert_eq!(sound.clips[0].start_ms, 1000);
+    }
+    assert_eq!(tl.clip(song).unwrap().0, m, "the music stays");
+    assert_eq!(tl.tracks[m].clips.len(), 1);
+    let spare = tl.tracks.iter().find(|t| t.id == spare).unwrap();
+    assert!(spare.clips.is_empty());
+    let _ = std::fs::remove_file(file);
+}
+
+#[test]
+fn a_video_without_playable_sound_says_so() {
+    let file = std::env::temp_dir().join("dmxcraft_no_sound.mp4");
+    std::fs::write(&file, b"no video at all").unwrap();
+    let mut r = Rig::new();
+    let mut tl = r.tl().clone();
+    let (video, _) = add_video(&mut tl, 1, 0, &file.to_string_lossy());
+    assert_eq!(tl.clip(video).unwrap().1.link, None);
+    assert!(r.st.message.is_none());
+    report_missing_sound(&tl, &mut r.st, video);
+    assert!(r.st.message.is_some());
+    let _ = std::fs::remove_file(file);
+}

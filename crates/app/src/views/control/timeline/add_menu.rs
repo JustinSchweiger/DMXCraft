@@ -154,6 +154,7 @@ impl TimelineView {
                 {
                     let track = media_track(tl, track);
                     let id = add_video(tl, track, at, &path.to_string_lossy()).0;
+                    report_missing_sound(tl, st, id);
                     st.timeline_sel = [id].into();
                 }
             }
