@@ -68,10 +68,11 @@ use thiserror::Error;
 use crate::engine::Engine;
 use crate::fixture::{ChannelDef, ChannelKind as K, FixtureType, RangeEffect};
 use crate::look::{nearest_slot, slot_color};
-use crate::mapping::{channels_key, Control};
+use crate::mapping::{channels_key, range_element, Control};
 use crate::show::{
     ChannelRef, ChannelValue, EffectKind, FixtureId, FixtureLimits, PlanShape, Show,
 };
+use crate::wheel::matching_range;
 
 const VDIM: u16 = ChannelRef::VIRTUAL_DIMMER;
 /// Emitters of color mixing.
@@ -1535,16 +1536,17 @@ pub fn plan_replace(
             })
         })
         .collect();
-    let controls_lost = count_controls(show, &lost);
-    Ok(ReplacePlan {
+    let mut plan = ReplacePlan {
         new_type: new,
         items,
         report,
         scenes_affected: usage.scenes,
-        controls_lost,
+        controls_lost: count_controls(show, &lost),
         details,
         old_types,
-    })
+    };
+    plan.controls_lost += plan.lost_ranges(show);
+    Ok(plan)
 }
 
 /// Mappings, touch elements and audio triggers that control one of the
@@ -1603,6 +1605,36 @@ fn for_controls(show: &mut Show, f: &mut dyn FnMut(&mut Control) -> bool) {
     });
 }
 
+/// Calls `f` for every [`Control::Range`] with its channels; `false` removes
+/// it like in [`for_controls`].
+fn for_ranges(show: &mut Show, f: &mut dyn FnMut(&mut Control, &mut Vec<ChannelRef>) -> bool) {
+    let is_range = |c: &Control| matches!(c, Control::Range { .. });
+    for list in [&mut show.mappings.keyboard, &mut show.mappings.midi] {
+        list.retain_mut(|m| {
+            if !is_range(&m.control) {
+                return true;
+            }
+            let keep = f(&mut m.control, &mut m.channels);
+            if let Control::Range { from, to, fader } = m.control {
+                m.element = Some(range_element(from, to, fader, &m.channels));
+            }
+            keep
+        });
+    }
+    let mut follow = |control: &mut Option<Control>, channels: &mut Vec<ChannelRef>| {
+        if let Some(c) = control.as_mut().filter(|c| is_range(c)) {
+            if !f(c, channels) {
+                *control = None;
+                channels.clear();
+            }
+        }
+    };
+    for item in show.touch.pages.iter_mut().flat_map(|p| &mut p.items) {
+        follow(&mut item.control, &mut item.channels);
+    }
+    for_triggers(show, &mut |t| follow(&mut t.control, &mut t.channels));
+}
+
 fn for_triggers(show: &mut Show, f: &mut dyn FnMut(&mut crate::timeline::AudioTrigger)) {
     use crate::timeline::ClipContent;
     let timelines = show.scenes.iter_mut().filter_map(|s| s.timeline_mut());
@@ -1621,6 +1653,79 @@ impl ReplacePlan {
     fn tx<'a>(&'a self, item: &'a ReplaceItem) -> Option<Tx<'a>> {
         let old = self.old_types.iter().find(|t| t.key == item.old_type)?;
         Some(Tx::new(old, &self.new_type, &item.cx))
+    }
+
+    /// Moves a [`Control::Range`] to the range with the same function on the
+    /// new type. One range serves all its channels: those that would need
+    /// another one are dropped. `false` = nothing is left.
+    fn follow_range(&self, control: &mut Control, channels: &mut Vec<ChannelRef>) -> bool {
+        let Control::Range { from, to, .. } = control else {
+            return true;
+        };
+        if channels.iter().all(|c| self.item(c.fixture).is_none()) {
+            return true;
+        }
+        let moved: Vec<(ChannelRef, (u8, u8))> = channels
+            .iter()
+            .filter_map(|c| {
+                let Some(item) = self.item(c.fixture) else {
+                    return Some((*c, (*from, *to)));
+                };
+                let tx = self.tx(item)?;
+                let channel = tx.channel(c.channel)?;
+                let (old, new) = (tx.old.def(c.channel)?, tx.new.def(channel)?);
+                let range = old.ranges.iter().find(|r| (r.from, r.to) == (*from, *to))?;
+                let r = matching_range(range, new)?;
+                let fixture = c.fixture;
+                Some((ChannelRef { fixture, channel }, (r.from, r.to)))
+            })
+            .collect();
+        // fixtures that stay keep their range
+        let Some(keep) = moved
+            .iter()
+            .find(|(c, _)| self.item(c.fixture).is_none())
+            .or(moved.first())
+            .map(|m| m.1)
+        else {
+            return false;
+        };
+        (*from, *to) = keep;
+        *channels = moved
+            .into_iter()
+            .filter(|m| m.1 == keep)
+            .map(|m| m.0)
+            .collect();
+        true
+    }
+
+    /// Mappings, touch elements and audio triggers with a value range the
+    /// new type does not have.
+    fn lost_ranges(&self, show: &Show) -> usize {
+        use crate::timeline::ClipContent;
+        let gone = |control: Option<Control>, channels: &[ChannelRef]| match control {
+            Some(mut c @ Control::Range { .. }) => {
+                !self.follow_range(&mut c, &mut channels.to_vec())
+            }
+            _ => false,
+        };
+        let maps = &show.mappings;
+        let mappings = maps.keyboard.iter().chain(&maps.midi);
+        let touch = show.touch.pages.iter().flat_map(|p| &p.items);
+        let triggers = show
+            .scenes
+            .iter()
+            .filter_map(|s| s.timeline())
+            .flat_map(|t| t.tracks.iter().flat_map(|t| &t.clips))
+            .filter_map(|c| match &c.content {
+                ClipContent::Audio { triggers, .. } => Some(triggers),
+                _ => None,
+            })
+            .flatten();
+        mappings
+            .filter(|m| gone(Some(m.control), &m.channels))
+            .count()
+            + touch.filter(|i| gone(i.control, &i.channels)).count()
+            + triggers.filter(|t| gone(t.control, &t.channels)).count()
     }
 
     /// Values (programmer, live values …) translated to the new type; values
@@ -1744,9 +1849,12 @@ pub fn apply_replace(show: &mut Show, plan: &ReplacePlan) {
         }
         true
     });
+    for_ranges(show, &mut |c, channels| plan.follow_range(c, channels));
+    let is_range = |c: Option<Control>| matches!(c, Some(Control::Range { .. }));
     for lists in [&mut show.mappings.keyboard, &mut show.mappings.midi] {
         lists.retain_mut(|m| {
-            if m.channels.is_empty() {
+            // (ranges are done, with their channels)
+            if m.channels.is_empty() || is_range(Some(m.control)) {
                 return true;
             }
             let before = channels_key(&m.channels);
@@ -1759,9 +1867,15 @@ pub fn apply_replace(show: &mut Show, plan: &ReplacePlan) {
         });
     }
     for item in show.touch.pages.iter_mut().flat_map(|p| &mut p.items) {
-        list(&mut item.channels);
+        if !is_range(item.control) {
+            list(&mut item.channels);
+        }
     }
-    for_triggers(show, &mut |t| list(&mut t.channels));
+    for_triggers(show, &mut |t| {
+        if !is_range(t.control) {
+            list(&mut t.channels);
+        }
+    });
 
     // ---- patch ----
     let changes: Vec<&ReplaceItem> = items.iter().map(|(i, _)| *i).collect();

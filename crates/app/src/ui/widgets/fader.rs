@@ -338,33 +338,8 @@ impl Fader {
             }
         }
         if ui.rect_contains_pointer(outer) {
-            // one step per notch; touchpad pixels are accumulated
-            let acc_id = id.with("wheel");
-            let mut acc: f32 = ui.data(|d| d.get_temp(acc_id)).unwrap_or(0.0);
             let shift = ui.input(|i| i.modifiers.shift);
-            let mut notches = 0i32;
-            // Evaluate events only once per frame (egui can draw a frame in several
-            // passes)
-            let frame_id = id.with("wheel_frame");
-            let nr = ui.ctx().cumulative_frame_nr();
-            let fresh = ui.data(|d| d.get_temp::<u64>(frame_id)) != Some(nr);
-            ui.data_mut(|d| d.insert_temp(frame_id, nr));
-            ui.input(|i| {
-                for ev in i.events.iter().filter(|_| fresh) {
-                    if let egui::Event::MouseWheel { unit, delta, .. } = ev {
-                        let d = if delta.y != 0.0 { delta.y } else { delta.x };
-                        match unit {
-                            egui::MouseWheelUnit::Point => acc += d / 40.0,
-                            _ => acc += d.signum(),
-                        }
-                    }
-                }
-            });
-            while acc.abs() >= 1.0 {
-                notches += acc.signum() as i32;
-                acc -= acc.signum();
-            }
-            ui.data_mut(|d| d.insert_temp(acc_id, acc));
+            let notches = wheel_notches(ui, id);
             if notches != 0 {
                 let step = i32::from(if shift { 10 } else { WHEEL_STEP });
                 value = (i32::from(value) + notches * step).clamp(0, 255) as u8;
@@ -515,6 +490,37 @@ impl Fader {
         }
         event
     }
+}
+
+/// Mouse wheel notches of this frame over a control; touchpad pixels are
+/// accumulated.
+pub(super) fn wheel_notches(ui: &Ui, id: egui::Id) -> i32 {
+    let acc_id = id.with("wheel");
+    let mut acc: f32 = ui.data(|d| d.get_temp(acc_id)).unwrap_or(0.0);
+    let mut notches = 0i32;
+    // Evaluate events only once per frame (egui can draw a frame in several
+    // passes)
+    let frame_id = id.with("wheel_frame");
+    let nr = ui.ctx().cumulative_frame_nr();
+    let fresh = ui.data(|d| d.get_temp::<u64>(frame_id)) != Some(nr);
+    ui.data_mut(|d| d.insert_temp(frame_id, nr));
+    ui.input(|i| {
+        for ev in i.events.iter().filter(|_| fresh) {
+            if let egui::Event::MouseWheel { unit, delta, .. } = ev {
+                let d = if delta.y != 0.0 { delta.y } else { delta.x };
+                match unit {
+                    egui::MouseWheelUnit::Point => acc += d / 40.0,
+                    _ => acc += d.signum(),
+                }
+            }
+        }
+    });
+    while acc.abs() >= 1.0 {
+        notches += acc.signum() as i32;
+        acc -= acc.signum();
+    }
+    ui.data_mut(|d| d.insert_temp(acc_id, acc));
+    notches
 }
 
 /// Color of a channel kind (level in the fader, color dot in the icon).

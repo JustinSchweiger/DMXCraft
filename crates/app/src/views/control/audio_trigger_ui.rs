@@ -53,6 +53,7 @@ pub fn trigger_cx(
     for tr in triggers {
         let label = match tr.control {
             None => t("No target").to_string(),
+            Some(c @ Control::Range { .. }) => crate::mapping::range_name(show, &c, &tr.channels),
             Some(_) if !tr.channels.is_empty() => {
                 crate::mapping::channel_name(show, tr.channels[0])
             }
@@ -354,7 +355,7 @@ pub fn apply_trigger_pick(
     let (control, channels) = if pick.channels.is_empty() {
         (control, Vec::new())
     } else {
-        (Control::Channels, pick.channels)
+        (crate::mapping::fixed_target(Some(control)), pick.channels)
     };
     let tr = e
         .show_mut()

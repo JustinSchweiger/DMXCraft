@@ -19,6 +19,12 @@ pub(crate) fn item_value(e: &Engine, st: &AppState, item: &TouchItem) -> f32 {
         Some(Control::SoundVolume { deck }) => crate::mapping::sound_volume(e, deck),
         Some(Control::Channels) => item.channels.first().map_or(0.0, live),
         Some(Control::Channel { channel }) => live(&channel),
+        Some(Control::Range { from, to, .. }) => item
+            .channels
+            .first()
+            .and_then(|c| e.live().get(c))
+            .filter(|v| (from..=to).contains(*v))
+            .map_or(0.0, |v| f32::from(v - from) / f32::from(to - from).max(1.0)),
         _ => st.touch_values.get(&item.id).copied().unwrap_or(0.0),
     }
 }
@@ -103,6 +109,9 @@ pub fn apply_pick(e: &mut Engine, st: &mut AppState, pick: crate::mapping::Touch
     let show = e.show();
     let label = match (&pick.name, pick.control) {
         (Some(n), _) => n.1.clone(),
+        (None, Some(c @ Control::Range { .. })) => {
+            crate::mapping::range_name(show, &c, &pick.channels)
+        }
         (None, Some(_)) if !pick.channels.is_empty() => {
             crate::mapping::channel_name(show, pick.channels[0])
         }
@@ -113,7 +122,10 @@ pub fn apply_pick(e: &mut Engine, st: &mut AppState, pick: crate::mapping::Touch
     let (control, channels) = if pick.channels.is_empty() {
         (pick.control, Vec::new())
     } else {
-        (Some(Control::Channels), pick.channels.clone())
+        (
+            Some(crate::mapping::fixed_target(pick.control)),
+            pick.channels.clone(),
+        )
     };
     let touch = &mut e.show_mut().touch;
     // the selected element in edit mode gets the target
@@ -128,6 +140,7 @@ pub fn apply_pick(e: &mut Engine, st: &mut AppState, pick: crate::mapping::Touch
                 } else if item.kind != TouchKind::Label {
                     item.control = control;
                     item.channels = channels;
+                    item.color = item.color.or(pick.color);
                     if item.label.is_empty() {
                         item.label = short_name(&label);
                     }
@@ -152,6 +165,7 @@ pub fn apply_pick(e: &mut Engine, st: &mut AppState, pick: crate::mapping::Touch
     item.control = control;
     item.channels = channels;
     item.fixtures = pick.fixtures;
+    item.color = pick.color;
     if pick.kind.uses_fixtures() {
         item.label = kind_name(pick.kind).to_string();
     } else if matches!(control, Some(Control::Ui { .. })) {

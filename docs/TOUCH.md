@@ -19,6 +19,10 @@ and can also be operated from a phone or tablet via the touch remote
   If there is no page yet, “Page 1” is created.
   * **Programmer faders** then control exactly the fixtures that were
     selected when the element was created.
+  * **Wheel buttons** (programmer, *Color* and *Gobo*) become a button in the
+    color of the wheel position; the small faders for rotation or shake become
+    a fader that stays within that section. Both always control the fixtures
+    that were selected. Pressing an active button releases the wheel.
   * **The programmer's color field or XY field** (Alt + click) creates a color
     wheel or XY pad for the selected fixtures.
 * **Context menu** of a scene or of a fixture in the plan: “Add to touch

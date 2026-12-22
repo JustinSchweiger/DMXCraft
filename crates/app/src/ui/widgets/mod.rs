@@ -19,6 +19,7 @@ pub mod stage_canvas;
 pub mod swatch;
 pub mod time_field;
 pub mod toggle;
+pub mod wheel;
 pub mod xy_pad;
 
 pub use dialog::{form, text_field, Dialog};

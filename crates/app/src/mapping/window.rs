@@ -376,6 +376,7 @@ fn settings(ui: &mut Ui, e: &mut Engine, st: &mut AppState, mapper: &mut Mapper,
                 | Control::Blackout
                 | Control::AudioMute
                 | Control::Channel { .. }
+                | Control::Range { fader: false, .. }
         ) && m.mode == ButtonMode::Toggle
         {
             f.row(t("Flash button"), |ui| {
@@ -537,6 +538,10 @@ fn targets(show: &Show, m: &Mapping) -> Vec<(Control, String)> {
     let scene = |target| Control::Scene { target };
     let mut out = Vec::new();
     // Programmer fader: fixed fixtures or follow the selection
+    if matches!(m.control, Control::Range { .. }) {
+        // position or section of a wheel: always these fixtures
+        return out;
+    }
     if let (Control::Ui { key, fader: true }, false) = (m.element(), m.channels.is_empty()) {
         let fixtures: std::collections::BTreeSet<_> =
             m.channels.iter().map(|c| c.fixture).collect();

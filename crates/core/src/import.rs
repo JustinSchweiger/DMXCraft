@@ -458,12 +458,24 @@ impl Maps<'_> {
                                 }
                             }
                             let before = trigger.channels.len();
+                            // a value range only means the same on the same
+                            // type and mode
+                            let range = matches!(trigger.control, Some(Control::Range { .. }));
+                            let same_type = |ch: &ChannelRef| {
+                                self.fixtures
+                                    .get(&ch.fixture)
+                                    .is_some_and(|l| l.channels.is_none())
+                            };
                             trigger.channels = trigger
                                 .channels
                                 .iter()
+                                .filter(|ch| !range || same_type(ch))
                                 .filter_map(|ch| self.channel(*ch))
                                 .collect();
                             report.references_dropped += before - trigger.channels.len();
+                            if range && trigger.channels.is_empty() {
+                                trigger.control = None;
+                            }
                         }
                         true
                     }

@@ -10,6 +10,7 @@ pub mod scene_props;
 pub mod stage;
 pub mod timeline;
 pub mod tracking;
+pub mod wheels;
 
 pub use programmer::ProgrammerView;
 pub use scene_grid::SceneGridView;

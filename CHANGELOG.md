@@ -7,6 +7,8 @@ The release page and the update dialog in the app show these notes.
 ## Unreleased
 
 ### Added
+- Programmer: the Color and Gobo categories show a button for every color and gobo on the wheel of a moving head, next to the fader. Sections such as wheel rotation, gobo shake or rainbow get their own small fader that stays within its section. The buttons come from the value ranges of the fixture file.
+- Alt + click on such a button or small fader adds it to the touch surface, and both can be mapped to MIDI and keys. They then control exactly these fixtures, even if they are not selected.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed

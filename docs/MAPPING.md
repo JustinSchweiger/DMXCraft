@@ -26,6 +26,7 @@ All mappable elements are highlighted in color:
   * the two reset buttons,
   * the categories,
   * every fader,
+  * the buttons and small faders of color and gobo wheels,
   * the color presets.
 * **Stage:**
   * every fixture in the plan,
@@ -43,6 +44,8 @@ Two kinds of elements behave differently:
 * **Interface elements** (programmer, sidebar, stage) act like a click or a slider movement. That only works while the element is shown. The programmer's dimmer fader therefore acts on the fixtures currently selected.
 
 **Programmer faders** are mapped together with the fixtures currently selected: the mapping controls exactly their channel as a live value, even if the fixtures are no longer selected later (“Target: Fixed”). If you prefer a fader that always acts on the current selection, choose “Selected fixtures (follows the selection)” under “Target”. The same fader can be mapped several times with different fixture selections.
+
+**Wheel buttons** (*Color* and *Gobo*) are also mapped to the fixtures currently selected. The key sets the color or gobo as a live value, pressed again it releases it; as a flash key it only holds it while pressed. The small faders for sections such as rotation move only within their section.
 
 Sliders (faders, knobs) follow a MIDI controller (CC) directly. A key toggles a slider between 0 and full.
 

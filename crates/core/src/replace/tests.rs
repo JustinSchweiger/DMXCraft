@@ -760,3 +760,52 @@ fn cmy_flags_and_mixed_colors() {
         Some((Status::Dropped, vec![Note::OnlyIdentical]))
     );
 }
+
+#[test]
+fn wheel_buttons_follow_to_the_same_color() {
+    let ch = |fixture, channel| ChannelRef { fixture, channel };
+    let range = |from, to| Control::Range {
+        from,
+        to,
+        fader: false,
+    };
+    // another wheel: red sits elsewhere, there is no blue
+    let mut other = ty(
+        "other",
+        &[("Color wheel", K::ColorWheel), ("Dimmer", K::Dimmer)],
+    );
+    other.channels[0].ranges = vec![
+        ChannelRange::new(0, 4, RangeEffect::Open),
+        ChannelRange::new(40, 49, RangeEffect::Color { rgb: [250, 0, 0] }).label("Red"),
+    ];
+    let mut show = show_with(&[spot()]);
+    let a = show.add_fixture("A", "spot", 0, 1).unwrap();
+    let b = show.add_fixture("B", "spot", 0, 10).unwrap();
+    let red = show.mappings.add(MapKind::Midi, range(10, 19));
+    show.mappings.find_mut(MapKind::Midi, red).unwrap().channels = vec![ch(a, 1)];
+    let page = show.touch.add_page("Page");
+    for channels in [vec![ch(a, 1)], vec![ch(a, 1), ch(b, 1)]] {
+        let mut item = TouchItem::new(TouchKind::default());
+        item.control = Some(range(10, 19));
+        item.channels = channels;
+        show.touch.add_item(page, item).unwrap();
+    }
+    // a range the new wheel does not have at all
+    let mut item = TouchItem::new(TouchKind::default());
+    item.control = Some(range(100, 200));
+    item.channels = vec![ch(a, 1)];
+    show.touch.add_item(page, item).unwrap();
+
+    let plan = replace(&mut show, &[a], &other);
+    assert_eq!(plan.controls_lost, 1);
+    let m = &show.mappings.midi[0];
+    assert_eq!((m.control, &m.channels), (range(40, 49), &vec![ch(a, 0)]));
+    assert_eq!(m.element, Some(range_element(40, 49, false, &m.channels)));
+    let items = &show.touch.page(page).unwrap().items;
+    assert_eq!(items[0].control, Some(range(40, 49)));
+    assert_eq!(items[0].channels, vec![ch(a, 0)]);
+    // one button, two different wheels now: the fixture that stayed keeps it
+    assert_eq!(items[1].control, Some(range(10, 19)));
+    assert_eq!(items[1].channels, vec![ch(b, 1)]);
+    assert_eq!(items[2].control, None);
+}

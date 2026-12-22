@@ -55,6 +55,8 @@ struct Pick {
     element: Control,
     name: Option<(String, String)>,
     channels: Vec<dmxcraft_core::ChannelRef>,
+    /// Target with these channels (`None`: [`Control::Channels`]).
+    control: Option<Control>,
 }
 
 fn pick(ctx: &egui::Context, element: Control, name: Option<(String, String)>) {
@@ -64,6 +66,7 @@ fn pick(ctx: &egui::Context, element: Control, name: Option<(String, String)>) {
             element,
             name,
             channels: Vec::new(),
+            control: None,
         },
     );
 }
@@ -193,12 +196,69 @@ pub fn fader_channels(
         },
         name,
         channels,
+        None,
     );
     let f = take_fire(ui.ctx(), key)?;
     match f.value {
         Some(v) => Some(v),
         None if f.press => Some(if value > 0.5 { 0.0 } else { 1.0 }),
         None => None,
+    }
+}
+
+/// Make a value range of a wheel mappable: a button for a position, a fader
+/// for a section. The mapping acts on exactly these channels, whether they
+/// are selected and shown or not.
+pub fn range(
+    ui: &egui::Ui,
+    rect: Rect,
+    (from, to): (u8, u8),
+    fader: bool,
+    channels: &[dmxcraft_core::ChannelRef],
+    color: Option<[u8; 3]>,
+) {
+    target_shape(
+        ui,
+        rect,
+        0.0,
+        dmxcraft_core::mapping::range_element(from, to, fader, channels),
+        || (String::new(), String::new()),
+        channels,
+        Some((Control::Range { from, to, fader }, color)),
+    );
+}
+
+/// The value range a [`Control::Range`] stands for, from the fixture file.
+fn range_of<'a>(
+    show: &'a Show,
+    control: &Control,
+    channels: &[dmxcraft_core::ChannelRef],
+) -> Option<(
+    &'a dmxcraft_core::ChannelDef,
+    &'a dmxcraft_core::ChannelRange,
+)> {
+    let Control::Range { from, to, .. } = control else {
+        return None;
+    };
+    let ch = channels.first()?;
+    let ty = show.type_of(show.fixture(ch.fixture)?)?;
+    let def = ty.channels.get(usize::from(ch.channel))?;
+    let r = def.ranges.iter().find(|r| (r.from, r.to) == (*from, *to))?;
+    Some((def, r))
+}
+
+/// Is one of the channels live within the range?
+fn range_on(e: &Engine, channels: &[dmxcraft_core::ChannelRef], from: u8, to: u8) -> bool {
+    channels
+        .iter()
+        .any(|c| e.live().get(c).is_some_and(|v| (from..=to).contains(v)))
+}
+
+/// Target for picked channels: their value range or the channels as such.
+pub fn fixed_target(control: Option<Control>) -> Control {
+    match control {
+        Some(c @ Control::Range { .. }) => c,
+        _ => Control::Channels,
     }
 }
 
@@ -218,6 +278,7 @@ pub fn target_rotated(ui: &egui::Ui, rect: Rect, rotation: f32, control: Control
         control,
         || (String::new(), String::new()),
         &[],
+        None,
     )
 }
 
@@ -228,7 +289,7 @@ fn target_with(
     control: Control,
     name: impl FnOnce() -> (String, String),
 ) -> bool {
-    target_shape(ui, rect, 0.0, control, name, &[])
+    target_shape(ui, rect, 0.0, control, name, &[], None)
 }
 
 /// Corners of a rectangle rotated around its center.
@@ -263,6 +324,8 @@ fn target_shape(
     control: Control,
     name: impl FnOnce() -> (String, String),
     channels: &[dmxcraft_core::ChannelRef],
+    // value range of the channels and its color
+    range: Option<(Control, Option<[u8; 3]>)>,
 ) -> bool {
     let Some(o) = ui.ctx().data(|d| d.get_temp::<Overlay>(overlay_id())) else {
         return false;
@@ -273,6 +336,11 @@ fn target_shape(
         alt_click(ui, rect, rotation, control, |p| {
             p.name = matches!(control, Control::Ui { .. }).then(name);
             p.channels = std::mem::take(&mut chans);
+            if let Some((c, color)) = range {
+                p.name = None;
+                p.control = Some(c);
+                p.color = color;
+            }
         });
         return false;
     };
@@ -336,8 +404,9 @@ fn target_shape(
             ui.ctx(),
             Pick {
                 element: control,
-                name,
+                name: name.filter(|_| range.is_none()),
                 channels: channels.to_vec(),
+                control: range.map(|r| r.0),
             },
         );
     }
@@ -352,6 +421,8 @@ pub struct TouchPick {
     pub name: Option<(String, String)>,
     pub channels: Vec<dmxcraft_core::ChannelRef>,
     pub fixtures: Vec<dmxcraft_core::FixtureId>,
+    /// Color of the element (position of a color wheel).
+    pub color: Option<[u8; 3]>,
 }
 
 fn touch_pick_id() -> egui::Id {
@@ -419,7 +490,8 @@ fn alt_click(
             ..Default::default()
         };
         fill(&mut p);
-        if !p.channels.is_empty() {
+        if !p.channels.is_empty() && !matches!(p.control, Some(Control::Range { fader: false, .. }))
+        {
             p.kind = dmxcraft_core::touch::TouchKind::Fader;
         }
         touch_pick(ui.ctx(), p);
@@ -435,6 +507,7 @@ pub(crate) fn is_value_control(c: Control) -> bool {
             | Control::SoundVolume { .. }
             | Control::Channel { .. }
             | Control::Channels
+            | Control::Range { fader: true, .. }
             | Control::Ui { fader: true, .. }
     )
 }
@@ -482,10 +555,16 @@ pub fn touch_source(
 pub fn describe_mapping(show: &Show, m: &Mapping) -> (String, String) {
     match (&m.control, &m.name) {
         // fixed channels: current fixture names (renaming takes effect at once)
-        (Control::Channels, _) if !m.channels.is_empty() => {
+        (c @ (Control::Channels | Control::Range { .. }), _) if !m.channels.is_empty() => {
             let fixtures: std::collections::BTreeSet<_> =
                 m.channels.iter().map(|c| c.fixture).collect();
-            let label = channel_name(show, m.channels[0]);
+            let label = match (c, show.fixture(m.channels[0].fixture)) {
+                // position of a wheel: “Spot 1: Red”
+                (Control::Range { .. }, Some(f)) => {
+                    format!("{}: {}", f.name, range_name(show, c, &m.channels))
+                }
+                _ => channel_name(show, m.channels[0]),
+            };
             let label = if fixtures.len() > 1 {
                 let chan = label.split_once(": ").map_or(label.as_str(), |x| x.1);
                 crate::tr!("{n} devices: {chan}", n = fixtures.len(), chan = chan)
@@ -496,6 +575,21 @@ pub fn describe_mapping(show: &Show, m: &Mapping) -> (String, String) {
         }
         (Control::Ui { .. } | Control::Channels, Some(n)) => n.clone(),
         (c, _) => describe(show, c),
+    }
+}
+
+/// Name of a value range (“Red”), otherwise its DMX values.
+pub fn range_name(
+    show: &Show,
+    control: &Control,
+    channels: &[dmxcraft_core::ChannelRef],
+) -> String {
+    let label = range_of(show, control, channels)
+        .map(|(def, r)| crate::views::control::programmer::range_title(def, r))
+        .unwrap_or_default();
+    match control {
+        Control::Range { from, to, .. } if label.is_empty() => format!("DMX {from}–{to}"),
+        _ => label,
     }
 }
 
@@ -601,6 +695,7 @@ pub fn describe(show: &Show, c: &Control) -> (String, String) {
         ),
         Control::Channel { channel } => (t("Device").to_string(), channel_name(show, *channel)),
         Control::Channels => (t("Programmer").to_string(), t("Fixed channels").to_string()),
+        Control::Range { .. } => (t("Programmer").to_string(), range_name(show, c, &[])),
     }
 }
 
@@ -699,6 +794,7 @@ pub(crate) fn is_on(e: &Engine, st: &AppState, states: &HashMap<u64, bool>, m: &
             .channels
             .iter()
             .any(|c| e.live().get(c).is_some_and(|v| *v > 0)),
+        Control::Range { from, to, .. } => range_on(e, &m.channels, *from, *to),
         Control::Scene { target } => resolve(e.show(), st, target)
             .iter()
             .any(|id| e.is_active(*id)),
@@ -899,6 +995,37 @@ fn fire(
                 }
             }
         }
+        Control::Range { from, to, fader } => {
+            let (from, to) = (*from, *to);
+            let value_input = cc || m.mode == ButtonMode::Value;
+            let set = if *fader && value_input {
+                let span = u32::from(to - from);
+                Some(from + ((u32::from(value.min(127)) * span + 63) / 127) as u8)
+            } else {
+                // position: its middle; section on a key: its end
+                let v = if *fader { to } else { from + (to - from) / 2 };
+                let release = if value_input {
+                    value == 0
+                } else if m.flash {
+                    !pressed
+                } else if pressed {
+                    range_on(e, &m.channels, from, to)
+                } else {
+                    return;
+                };
+                (!release).then_some(v)
+            };
+            for ch in &m.channels {
+                match set {
+                    Some(v) => e.set_live(*ch, v),
+                    // another position chosen in the meantime stays
+                    None if e.live().get(ch).is_some_and(|v| (from..=to).contains(v)) => {
+                        e.clear_live_channel(*ch);
+                    }
+                    None => {}
+                }
+            }
+        }
         Control::Channel { channel } => {
             let ch = *channel;
             if cc || m.mode == ButtonMode::Value {
@@ -1058,6 +1185,7 @@ impl Mapper {
                 element: c,
                 name,
                 channels,
+                control,
             })),
         ) = (
             st.mapping,
@@ -1090,7 +1218,7 @@ impl Mapper {
                         // Programmer fader: fixed to the channels currently controlled
                         if !channels.is_empty() {
                             m.element = Some(c);
-                            m.control = Control::Channels;
+                            m.control = fixed_target(control);
                             m.channels = channels;
                         }
                         if is_value_control(c) && kind == MapKind::Midi {
@@ -1273,7 +1401,10 @@ impl Mapper {
                             [c.r(), c.g(), c.b()]
                         }))
                     }
-                    _ => None,
+                    _ => match range_of(show, &m.control, &m.channels)?.1.effect {
+                        dmxcraft_core::RangeEffect::Color { rgb } => Some(rgb),
+                        _ => None,
+                    },
                 }
             });
             // only learn “press” or knob movement
@@ -1560,5 +1691,44 @@ mod tests {
         // Key: on/off for all together
         fire(&mut e, &mut st, &mut HashMap::new(), &m, true, 127, false);
         assert!(chans.iter().all(|c| e.live().get(c).is_none()));
+    }
+
+    #[test]
+    fn wheel_range_as_button_and_fader() {
+        let (mut e, mut st, _, _, _) = setup();
+        let ch = dmxcraft_core::ChannelRef {
+            fixture: dmxcraft_core::FixtureId(1),
+            channel: 0,
+        };
+        let range = |from, to, fader| {
+            let mut m = mapping(Control::Range { from, to, fader }, false);
+            m.channels = vec![ch];
+            m
+        };
+        let ui = &mut HashMap::new();
+        let (red, blue) = (range(10, 19, false), range(20, 29, false));
+        fire(&mut e, &mut st, ui, &red, true, 127, false);
+        assert_eq!(e.live().get(&ch), Some(&14));
+        assert!(is_on(&e, &st, &HashMap::new(), &red));
+        // the other color takes over, pressed again it releases the wheel
+        fire(&mut e, &mut st, ui, &red, false, 0, false);
+        fire(&mut e, &mut st, ui, &blue, true, 127, false);
+        assert_eq!(e.live().get(&ch), Some(&24));
+        assert!(!is_on(&e, &st, &HashMap::new(), &red));
+        fire(&mut e, &mut st, ui, &blue, true, 127, false);
+        assert!(e.live().get(&ch).is_none());
+        // flash: releasing red does not take blue away
+        let mut flash = red.clone();
+        flash.flash = true;
+        fire(&mut e, &mut st, ui, &flash, true, 127, false);
+        fire(&mut e, &mut st, ui, &blue, true, 127, false);
+        fire(&mut e, &mut st, ui, &flash, false, 0, false);
+        assert_eq!(e.live().get(&ch), Some(&24));
+        // fader: only within the section
+        let rotation = range(100, 200, true);
+        for (v, want) in [(0, 100), (127, 200)] {
+            fire(&mut e, &mut st, ui, &rotation, v > 0, v, true);
+            assert_eq!(e.live().get(&ch), Some(&want));
+        }
     }
 }

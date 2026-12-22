@@ -300,6 +300,17 @@ impl View for ProgrammerView {
                             for block in &blocks {
                                 fixture_block(ui, cx.engine, layer, block, height, dot, fader_w);
                             }
+                            // positions of the wheels as buttons
+                            if matches!(self.category, Category::Color | Category::Gobo) {
+                                let cat = self.category;
+                                super::wheels::wheel_blocks(
+                                    ui,
+                                    cx.engine,
+                                    layer,
+                                    groups.iter().filter(|g| cat.contains(g.kind)),
+                                    height,
+                                );
+                            }
                         });
                     });
                 let needs = out.content_size.x > out.inner_rect.width() + 0.5;
@@ -570,28 +581,52 @@ fn fader(
     }
 }
 
-/// Ranges of a channel for the fader; without a label, from the effect.
+/// Name of a value range; without a label in the fixture file, from the
+/// effect (empty if that says nothing either).
+pub fn range_label(r: &dmxcraft_core::ChannelRange) -> String {
+    use dmxcraft_core::RangeEffect as E;
+    if !r.label.is_empty() {
+        return r.label.clone();
+    }
+    match r.effect {
+        E::Open | E::WheelOpen => t("Open").to_string(),
+        E::Closed => t("Closed").to_string(),
+        E::Strobe { from_hz, to_hz } => tr!(
+            "Strobe {a}–{b} Hz",
+            a = format!("{from_hz:.0}"),
+            b = format!("{to_hz:.0}")
+        ),
+        E::Color { .. } => t("Color").to_string(),
+        E::Gobo { slot } => tr!("Gobo {n}", n = slot),
+        E::Other => String::new(),
+    }
+}
+
+/// Like [`range_label`]; sections of a channel with the same name (“Wheel
+/// Shake” for every gobo) are numbered.
+pub fn range_title(def: &dmxcraft_core::ChannelDef, r: &dmxcraft_core::ChannelRange) -> String {
+    use dmxcraft_core::wheel::RangeUse;
+    let label = range_label(r);
+    if label.is_empty() || r.usage() != RangeUse::Sweep {
+        return label;
+    }
+    let same: Vec<_> = def
+        .ranges
+        .iter()
+        .filter(|x| x.usage() == RangeUse::Sweep && range_label(x) == label)
+        .collect();
+    match same.iter().position(|x| *x == r) {
+        Some(i) if same.len() > 1 => format!("{label} {}", i + 1),
+        _ => label,
+    }
+}
+
+/// Ranges of a channel for the fader.
 pub fn fader_ranges(c: &dmxcraft_core::ChannelDef) -> Vec<crate::ui::widgets::fader::FaderRange> {
     use dmxcraft_core::RangeEffect as E;
     c.ranges
         .iter()
         .map(|r| {
-            let label = if !r.label.is_empty() {
-                r.label.clone()
-            } else {
-                match r.effect {
-                    E::Open | E::WheelOpen => t("Open").to_string(),
-                    E::Closed => t("Closed").to_string(),
-                    E::Strobe { from_hz, to_hz } => tr!(
-                        "Strobe {a}–{b} Hz",
-                        a = format!("{from_hz:.0}"),
-                        b = format!("{to_hz:.0}")
-                    ),
-                    E::Color { .. } => t("Color").to_string(),
-                    E::Gobo { slot } => tr!("Gobo {n}", n = slot),
-                    E::Other => String::new(),
-                }
-            };
             let color = match r.effect {
                 E::Color { rgb } => Some(Color32::from_rgb(rgb[0], rgb[1], rgb[2])),
                 _ => None,
@@ -599,7 +634,7 @@ pub fn fader_ranges(c: &dmxcraft_core::ChannelDef) -> Vec<crate::ui::widgets::fa
             crate::ui::widgets::fader::FaderRange {
                 from: r.from,
                 to: r.to,
-                label,
+                label: range_label(r),
                 color,
             }
         })
@@ -1156,7 +1191,7 @@ fn category_list(
 }
 
 /// Shorten text to `max` pixels and end it with “...”.
-fn elide(p: &egui::Painter, text: &str, font: egui::FontId, max: f32) -> String {
+pub(super) fn elide(p: &egui::Painter, text: &str, font: egui::FontId, max: f32) -> String {
     let width = |s: &str| {
         p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE)
             .size()

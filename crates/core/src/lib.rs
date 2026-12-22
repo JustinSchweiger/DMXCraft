@@ -29,6 +29,7 @@ pub mod timeline;
 pub mod touch;
 pub mod tracking;
 pub mod venue;
+pub mod wheel;
 
 pub use dmx::{DmxFrame, UNIVERSE_SIZE};
 pub use engine::{Engine, FadeState, SceneProgress};

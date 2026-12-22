@@ -107,6 +107,10 @@ the app state – only their input values.
   0 ↔ full, right-click menu (release, 0/25/50/75 %/full). In all categories
   except “All channels” one fader controls the channel kind of **all**
   selected fixtures.
+* **SlotTile** / **SectionFader** (`wheel.rs`, programmer *Color*/*Gobo*): one
+  tile per position of a wheel (color strip on the left, accent frame = set)
+  and a small fader per section (rotation, shake). Which range is which:
+  `ChannelRange::usage` in the core. Right-click = release.
 * **SceneCard**: name in the scene color, type in upper case (STATIC,
   SEQUENCE, FX), the selection strip on the right (click = select, drag =
   move to another bank), main area = start/stop. Bar at the bottom: run time

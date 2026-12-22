@@ -158,6 +158,14 @@ pub enum Control {
     /// Fixed channels of the mapping ([`Mapping::channels`]) as live values –
     /// works independently of the selection.
     Channels,
+    /// Value range on the fixed channels of the mapping (color, gobo or
+    /// rotation of a wheel) as live values. Button: jumps to the range and,
+    /// pressed again, releases it; fader: moves within the range.
+    Range {
+        from: u8,
+        to: u8,
+        fader: bool,
+    },
     /// Interface control (button, slider, color field …), identified by a fixed
     /// key ([`ui_key`]). The element reacts itself while it is shown.
     Ui {
@@ -300,6 +308,14 @@ pub fn channels_key(channels: &[ChannelRef]) -> u64 {
         s.push_str(&format!("{}.{};", c.fixture.0, c.channel));
     }
     ui_key(&s)
+}
+
+/// Element of the interface for a [`Control::Range`] on these channels.
+pub fn range_element(from: u8, to: u8, fader: bool, channels: &[ChannelRef]) -> Control {
+    Control::Ui {
+        key: ui_key(&format!("range/{from}/{to}")) ^ channels_key(channels),
+        fader,
+    }
 }
 
 /// Note name as in many DAWs and Daslight lists: 60 = C3, 0 = C-2.
