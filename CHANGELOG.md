@@ -7,14 +7,17 @@ The release page and the update dialog in the app show these notes.
 ## Unreleased
 
 ### Added
+- SUPER SCENE: with several blocks selected, the sidebar edits their settings together, such as blend or cover, fades, length and pre-position. Only what you change goes to all of them; settings that differ are marked as mixed.
 - Programmer: the Color and Gobo categories show a button for every color and gobo on the wheel of a moving head, next to the fader. Sections such as wheel rotation, gobo shake or rainbow get their own small fader that stays within its section. The buttons come from the value ranges of the fixture file.
 - Alt + click on such a button or small fader adds it to the touch surface, and both can be mapped to MIDI and keys. They then control exactly these fixtures, even if they are not selected.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed
+- MOVE FX: a line no longer sits in a frame. Its points can be dragged over the whole pan and tilt range, and dragging the line moves it. With the Points shape the frame no longer limits the points either. Existing effects move as before.
 - Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
 
 ### Fixed
+- SUPER SCENE: changing the start or length of a video block in the sidebar now also changes its linked sound block.
 - 3D visualizer: fixtures placed automatically from the stage plan are no longer mirrored front to back. Moving a fixture up in the plan moves it away from you in the 3D view. Shows that already have fixtures placed in 3D stay exactly as they are.
 - Touch: dragging past the edge of a color field or XY pad now reaches the edge instead of stopping short of it, and the marker no longer jumps from the right edge to the left.
 

@@ -19,8 +19,10 @@ use crate::ui::widgets::{Dialog, Icon, IconButton, Toggle};
 use crate::views::{View, ViewCtx};
 
 mod advanced;
+mod blocks;
 mod effects;
 use advanced::*;
+use blocks::*;
 use effects::*;
 
 /// Width of the tab bar.
@@ -827,10 +829,14 @@ impl ScenePropsView {
         let groups = cx.engine.show().scene_groups.clone();
         let palettes = &mut self.palettes;
         // SUPER SCENE: selected block and its name
-        // one block – or one linked group (video + its sound): then the video
-        let block = scene
+        // (a linked group, video + its sound, counts as one: the video)
+        let blocks = scene
             .timeline()
-            .and_then(|tl| single_block(tl, &cx.state.timeline_sel))
+            .map(|tl| selected_blocks(tl, &cx.state.timeline_sel))
+            .unwrap_or_default();
+        let block = Some(&blocks)
+            .filter(|b| b.len() == 1)
+            .map(|b| b[0])
             .and_then(|cid| {
                 let tl = scene.timeline()?;
                 let (_, c) = tl.clip(cid)?;
@@ -929,6 +935,7 @@ impl ScenePropsView {
                                                 ui,
                                                 tl,
                                                 block.as_ref(),
+                                                &blocks,
                                                 color,
                                                 !locked,
                                                 trig_cx.as_ref(),
@@ -1262,12 +1269,14 @@ impl ScenePropsView {
 }
 
 /// BLOCK PROPERTIES of a SUPER SCENE: start, duration, fade in/out, tempo
-/// and loop of the selected block. `true` on change.
+/// and loop of the selected block, or of all `selected` ones together.
+/// `true` on change.
 #[allow(clippy::too_many_arguments)]
 fn block_props(
     ui: &mut egui::Ui,
     tl: &mut dmxcraft_core::timeline::Timeline,
     block: Option<&(u32, String, f64)>,
+    selected: &[u32],
     accent: Color32,
     enabled: bool,
     trig: Option<&super::audio_trigger_ui::TriggerCx>,
@@ -1284,6 +1293,9 @@ fn block_props(
         );
     };
     caption(ui, t("Block properties"));
+    if selected.len() > 1 {
+        return multi_block_props(ui, tl, selected, accent, enabled);
+    }
     // nothing selected: the area stays empty
     let Some((cid, name, beat)) = block else {
         return false;
@@ -1409,6 +1421,8 @@ fn block_props(
         super::audio_trigger_ui::triggers_ui(ui, triggers, tcx, accent, enabled, trig_action);
     }
     obs_props(ui, &mut c.content, obs, enabled);
+    // a video takes its sound along
+    tl.sync_links(&before);
     *tl != before
 }
 
@@ -1636,37 +1650,6 @@ fn fit_mapping(show: &mut dmxcraft_core::Show, scene: SceneId, fx: u32) {
     }
 }
 
-/// The block whose settings the panel shows: the only selected one, or of a
-/// selected linked group (video and its sound) the video.
-fn single_block(
-    tl: &dmxcraft_core::timeline::Timeline,
-    sel: &std::collections::BTreeSet<u32>,
-) -> Option<u32> {
-    use dmxcraft_core::timeline::ClipContent;
-    let clips: Vec<&dmxcraft_core::timeline::Clip> = sel
-        .iter()
-        .filter_map(|id| tl.clip(*id).map(|(_, c)| c))
-        .collect();
-    match clips.as_slice() {
-        [] => None,
-        [one] => Some(one.id),
-        [first, rest @ ..] => {
-            let link = first.link?;
-            if rest.iter().any(|c| c.link != Some(link)) {
-                return None;
-            }
-            clips
-                .iter()
-                .find(|c| matches!(c.content, ClipContent::Video { .. }))
-                .or(clips
-                    .iter()
-                    .find(|c| !matches!(c.content, ClipContent::Audio { .. })))
-                .or(clips.first())
-                .map(|c| c.id)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1682,9 +1665,9 @@ mod tests {
         let l = tl.add_clip(2, ClipContent::Scene(SceneId(1)), 0, 1000);
         tl.clip_mut(v).unwrap().link = Some(7);
         tl.clip_mut(a).unwrap().link = Some(7);
-        assert_eq!(super::single_block(&tl, &[a, v].into()), Some(v));
-        assert_eq!(super::single_block(&tl, &[a].into()), Some(a));
-        assert_eq!(super::single_block(&tl, &[a, v, l].into()), None);
+        assert_eq!(super::selected_blocks(&tl, &[a, v].into()), [v]);
+        assert_eq!(super::selected_blocks(&tl, &[a].into()), [a]);
+        assert_eq!(super::selected_blocks(&tl, &[a, v, l].into()), [v, l]);
     }
 
     use super::*;

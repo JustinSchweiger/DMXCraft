@@ -958,6 +958,42 @@ impl Timeline {
         }
     }
 
+    /// Length of a block, as far as it goes: not beyond the end of a media
+    /// file and, without allowed overlap, not into the next block. Blocks
+    /// that fit the tempo get whole beats.
+    pub fn set_clip_duration(&mut self, id: u32, ms: u64) {
+        let beat = self.beat_ms();
+        let Some((track, c)) = self.clip(id) else {
+            return;
+        };
+        let mut most = match c.content.media_len() {
+            Some((offset, length)) if length > 0 => length.saturating_sub(offset),
+            _ => u64::MAX,
+        };
+        if !self.allow_overlap {
+            let next = self.tracks[track]
+                .clips
+                .iter()
+                .filter(|o| o.id != id && o.start_ms >= c.end_ms())
+                .map(|o| o.start_ms - c.start_ms)
+                .min();
+            most = most.min(next.unwrap_or(u64::MAX));
+        }
+        let mut new = ms.min(most);
+        if c.tempo_sync {
+            let beats = (new as f64 / beat).round().max(1.0);
+            let whole = |n: f64| (n * beat).round() as u64;
+            new = whole(beats);
+            if new > most && beats > 1.0 {
+                new = whole(beats - 1.0);
+            }
+            new = new.min(most);
+        }
+        if let Some(c) = self.clip_mut(id) {
+            c.duration_ms = new.max(40);
+        }
+    }
+
     /// Split a block at `at`; returns the ID of the second part.
     pub fn split_clip(&mut self, id: u32, at: u64) -> Option<u32> {
         let (track, c) = self.clip(id).map(|(t, c)| (t, c.clone()))?;
@@ -1186,6 +1222,30 @@ impl Timeline {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn duration_stops_at_the_next_block_and_keeps_whole_beats() {
+        use crate::show::SceneId;
+        let mut tl = Timeline {
+            allow_overlap: false,
+            bpm: 120.0,
+            ..Default::default()
+        };
+        let sc = |n| ClipContent::Scene(SceneId(n));
+        let a = tl.add_clip(0, sc(1), 0, 1000);
+        let b = tl.add_clip(0, sc(2), 2700, 1000);
+        let len = |tl: &Timeline, id| tl.clip(id).unwrap().1.duration_ms;
+        tl.set_clip_duration(a, 9000);
+        tl.set_clip_duration(b, 9000);
+        assert_eq!((len(&tl, a), len(&tl, b)), (2700, 9000));
+        // 500 ms per beat: the last whole beat before the next block
+        tl.clip_mut(a).unwrap().tempo_sync = true;
+        tl.set_clip_duration(a, 9000);
+        assert_eq!(len(&tl, a), 2500);
+        tl.allow_overlap = true;
+        tl.set_clip_duration(a, 4100);
+        assert_eq!(len(&tl, a), 4000);
+    }
+
     #[test]
     fn group_moves_together_without_covering_others() {
         use crate::show::SceneId;

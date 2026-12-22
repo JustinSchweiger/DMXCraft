@@ -1694,4 +1694,8 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("not running", "läuft nicht"),
     ("Output load", "Auslastung"),
     ("not reachable", "nicht erreichbar"),
+    ("{n} blocks", "{n} Blöcke"),
+    ("Mixed", "Verschieden"),
+    ("mixed", "verschieden"),
+    ("The selected blocks have different values", "Die ausgewählten Blöcke haben unterschiedliche Werte"),
 ];

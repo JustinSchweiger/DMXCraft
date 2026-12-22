@@ -577,6 +577,7 @@ fn point_row(ui: &mut egui::Ui, id: egui::Id, m: &mut MoveFx, accent: Color32, e
 /// frame moves it, corners scale, the handle at the top rotates, control
 /// points can be dragged individually. Double-click adds a control point,
 /// clicking a point selects it (rounding and delete below, Delete removes).
+/// A line has no frame: drag its points anywhere, or the line as a whole.
 fn move_editor(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -624,7 +625,9 @@ fn move_editor(
     }
     // Frame
     let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|c| to(m.to_field(c)));
-    for i in 0..4 {
+    // (a line has none: its points are enough)
+    let framed = m.shape.framed();
+    for i in (0..4).filter(|_| framed) {
         p.add(Shape::dashed_line(
             &[corners[i], corners[(i + 1) % 4]],
             Stroke::new(1.0, theme::canvas_faint()),
@@ -634,10 +637,12 @@ fn move_editor(
     }
     let rot_handle = to(m.to_field([0.0, -1.0 - 0.25 / m.size[1].max(0.05) * 0.1]));
     let top_mid = to(m.to_field([0.0, -1.0]));
-    p.line_segment(
-        [top_mid, rot_handle],
-        Stroke::new(1.0, theme::canvas_faint()),
-    );
+    if framed {
+        p.line_segment(
+            [top_mid, rot_handle],
+            Stroke::new(1.0, theme::canvas_faint()),
+        );
+    }
 
     let mut ids = 0usize;
     let mut handle = |ui: &mut egui::Ui, at: Pos2, size: f32| {
@@ -652,8 +657,13 @@ fn move_editor(
             },
         )
     };
-    // Move center/frame: area of the frame
-    let body = Rect::from_points(&corners);
+    // Move center/frame: area of the frame, for a line the line itself
+    let body = if framed {
+        Rect::from_points(&corners)
+    } else {
+        let pts: Vec<Pos2> = m.points.iter().map(|q| to(m.to_field(*q))).collect();
+        Rect::from_points(&pts).expand(8.0).intersect(rect)
+    };
     let r = ui.interact(
         body,
         id.with("body"),
@@ -712,10 +722,10 @@ fn move_editor(
         if let Some(y) = sy {
             guides.push((false, y));
         }
-        m.center = from(pos2(sx.unwrap_or(at.x), sy.unwrap_or(at.y)));
+        m.move_to(from(pos2(sx.unwrap_or(at.x), sy.unwrap_or(at.y))));
     }
     // Corners scale
-    for c in corners {
+    for c in corners.into_iter().filter(|_| framed) {
         let r = handle(ui, c, 12.0);
         if r.dragged() {
             if let Some(q) = r.interact_pointer_pos() {
@@ -736,20 +746,22 @@ fn move_editor(
         );
     }
     // Rotate
-    let r = handle(ui, rot_handle, 14.0);
-    if r.dragged() {
-        if let Some(q) = r.interact_pointer_pos() {
-            let f = from(q);
-            let a = (f[1] - m.center[1]).atan2(f[0] - m.center[0]).to_degrees() + 90.0;
-            m.rotation = (a / 5.0).round() * 5.0;
+    if framed {
+        let r = handle(ui, rot_handle, 14.0);
+        if r.dragged() {
+            if let Some(q) = r.interact_pointer_pos() {
+                let f = from(q);
+                let a = (f[1] - m.center[1]).atan2(f[0] - m.center[0]).to_degrees() + 90.0;
+                m.rotation = (a / 5.0).round() * 5.0;
+            }
         }
+        let hot = r.hovered() || r.dragged();
+        p.circle_filled(
+            rot_handle,
+            4.0,
+            if hot { accent } else { theme::canvas_dim() },
+        );
     }
-    let hot = r.hovered() || r.dragged();
-    p.circle_filled(
-        rot_handle,
-        4.0,
-        if hot { accent } else { theme::canvas_dim() },
-    );
     // Control points
     if m.shape != MoveShape::Circle {
         let pts = m.points.clone();
@@ -793,7 +805,8 @@ fn move_editor(
                             .filter(|(j, _)| *j != i)
                             .map(|(_, o)| to(m.to_field(*o)))
                             .collect();
-                        let mid = to(m.center);
+                        // (the center of a line is not visible)
+                        let mid = to(if framed { m.center } else { [0.5, 0.5] });
                         let xs: Vec<f32> = others
                             .iter()
                             .map(|o| o.x)
@@ -813,8 +826,7 @@ fn move_editor(
                             guides.push((false, y));
                         }
                     }
-                    let l = m.to_local(from(q));
-                    m.points[i] = [l[0].clamp(-1.0, 1.0), l[1].clamp(-1.0, 1.0)];
+                    m.move_point(i, from(q));
                 }
             }
             let hot = r.hovered() || r.dragged();

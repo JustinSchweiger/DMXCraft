@@ -41,6 +41,18 @@ impl MoveShape {
         }
     }
 
+    /// Is the shape placed with a frame (move, scale, rotate)? A line only has
+    /// its points.
+    pub fn framed(self) -> bool {
+        self != MoveShape::Line
+    }
+
+    /// Do the control points stay inside the frame? The ends of a line and
+    /// single points may lie anywhere in the pan/tilt field.
+    pub fn bounded(self) -> bool {
+        !matches!(self, MoveShape::Line | MoveShape::Points)
+    }
+
     /// Control points of a new shape (local, -1..=1).
     pub fn default_points(self) -> Vec<[f32; 2]> {
         match self {
@@ -181,7 +193,8 @@ impl Speed {
 #[serde(default)]
 pub struct MoveFx {
     pub shape: MoveShape,
-    /// Control points in the local field (-1..=1).
+    /// Control points in the local field (-1..=1; line and points also
+    /// outside of it, see [`MoveShape::bounded`]).
     pub points: Vec<[f32; 2]>,
     /// Rounding per control point (0 = sharp corner, 1 = fully round). Missing
     /// entries count as 0. Applies to polygon, line and points.
@@ -280,10 +293,65 @@ impl MoveFx {
         }
     }
 
+    /// A control point as far as the shape allows it: inside the frame or
+    /// anywhere in the pan/tilt field.
+    fn limited(&self, local: [f32; 2]) -> [f32; 2] {
+        if self.shape.bounded() {
+            local.map(|v| v.clamp(-1.0, 1.0))
+        } else {
+            self.to_local(self.to_field(local).map(|v| v.clamp(0.0, 1.0)))
+        }
+    }
+
+    /// Move control point `i` to the position `q` of the pan/tilt field.
+    pub fn move_point(&mut self, i: usize, q: [f32; 2]) {
+        let p = self.limited(self.to_local(q));
+        if let Some(old) = self.points.get_mut(i) {
+            *old = p;
+        }
+        self.recenter();
+    }
+
+    /// Line: the center follows the middle of its points (symmetry mirrors
+    /// around it, “relative” moves around it); the line itself stays put.
+    fn recenter(&mut self) {
+        if self.shape.framed() || self.points.is_empty() {
+            return;
+        }
+        let field: Vec<[f32; 2]> = self.points.iter().map(|p| self.to_field(*p)).collect();
+        for axis in 0..2 {
+            let at = field.iter().map(|q| q[axis]);
+            let (lo, hi) = at.fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+                (lo.min(v), hi.max(v))
+            });
+            self.center[axis] = ((lo + hi) * 0.5).clamp(0.0, 1.0);
+        }
+        self.points = field.iter().map(|q| self.to_local(*q)).collect();
+    }
+
+    /// Move the shape so that `center` becomes its center; a line stays
+    /// inside the pan/tilt field with all its points.
+    pub fn move_to(&mut self, center: [f32; 2]) {
+        self.center = center.map(|v| v.clamp(0.0, 1.0));
+        if self.shape.framed() {
+            return;
+        }
+        for axis in 0..2 {
+            let at = |p: &[f32; 2]| self.to_field(*p)[axis];
+            let lo = self.points.iter().map(at).fold(f32::INFINITY, f32::min);
+            let hi = self.points.iter().map(at).fold(f32::NEG_INFINITY, f32::max);
+            if lo < 0.0 && hi - lo <= 1.0 {
+                self.center[axis] -= lo;
+            } else if hi > 1.0 && hi - lo <= 1.0 {
+                self.center[axis] -= hi - 1.0;
+            }
+        }
+    }
+
     /// Insert a new control point at position `local` – on the edge closest to
     /// it. Returns the index of the new point.
     pub fn insert_point(&mut self, local: [f32; 2]) -> usize {
-        let q = [local[0].clamp(-1.0, 1.0), local[1].clamp(-1.0, 1.0)];
+        let q = self.limited(local);
         let n = self.points.len();
         if self.smooth.len() < n {
             self.smooth.resize(n, 0.0);
@@ -314,6 +382,7 @@ impl MoveFx {
         };
         self.points.insert(at, q);
         self.smooth.insert(at, 0.0);
+        self.recenter();
         at
     }
 
@@ -326,6 +395,7 @@ impl MoveFx {
         if i < self.smooth.len() {
             self.smooth.remove(i);
         }
+        self.recenter();
         true
     }
 
@@ -590,6 +660,25 @@ pub fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_uses_the_whole_field() {
+        let mut fx = MoveFx::new(MoveShape::Line);
+        fx.move_point(0, [0.0, 0.0]);
+        fx.move_point(1, [1.4, 1.0]);
+        let near = |a: [f32; 2], b: [f32; 2]| dist(a, b) < 1e-4;
+        assert!(near(fx.position(0, 1, 0.0), [0.0, 0.0]));
+        assert!(near(fx.position(0, 1, 0.5), [1.0, 1.0]), "ends at the edge");
+        // moving a shorter one keeps it inside
+        fx.move_point(1, [0.2, 0.5]);
+        fx.move_to([1.0, 1.0]);
+        assert!(near(fx.to_field(fx.points[1]), [1.0, 1.0]));
+        assert!(near(fx.to_field(fx.points[0]), [0.8, 0.5]));
+        // a polygon still lives in its frame
+        let mut poly = MoveFx::new(MoveShape::Polygon);
+        poly.move_point(0, [0.0, 0.0]);
+        assert_eq!(poly.points[0], [-1.0, -1.0]);
+    }
 
     #[test]
     fn speed_curve_fast_then_slow() {

@@ -1,17 +1,17 @@
 # Graph Report - DmxCraft  (2026-12-22)
 
 ## Corpus Check
-- 214 files · ~447,194 words
+- 220 files · ~454,320 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: (none) 5, .ttf 4, .ico 2)
 
 ## Summary
-- 6264 nodes · 16234 edges · 245 communities (227 shown, 18 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 719 edges (avg confidence: 0.85)
+- 6381 nodes · 16630 edges · 267 communities (245 shown, 22 thin omitted)
+- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 741 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ebdb14d7`
+- Built from commit: `4b440989`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,21 +20,21 @@
 - library_panel.rs
 - discord.rs
 - import.rs
-- stream_deck/look.rs
+- stream_deck/render.rs
 - programmer.rs
 - SoundBoard
 - steps
 - fx.rs
-- timeline/tests.rs
+- replace_dialog.rs
 - mapping/mod.rs
 - ChannelRef
-- replace_dialog.rs
+- dialog.rs
 - viz/library.rs
 - jobs
 - with
 - vm116.rs
 - OBS integration
-- super
+- Timeline
 - MenuAction
 - Control
 - changelog.rs
@@ -50,7 +50,7 @@
 - missing_audio.rs
 - autosave.rs
 - dmxcraft
-- core/src/lib.rs
+- ChannelDef
 - t
 - updater.rs
 - DMXCraft – UI guidelines
@@ -60,10 +60,10 @@
 - replace.rs
 - .end_frame
 - deck.rs
-- viz/render.rs
+- Gpu
 - DMXCraft – notes for AI assistants
 - DmxCraftApp
-- t
+- settings_window.rs
 - replace/tests.rs
 - menu.rs
 - remote/mod.rs
@@ -82,28 +82,28 @@
 - control/timeline.rs
 - plan_replace
 - steps
-- fader.rs
+- stream_deck.rs
 - stage_canvas.rs
 - app/src/audio.rs
 - Show
 - feature.rs
 - titlebar.rs
 - core/src/venue.rs
-- MoveFx
+- motion.rs
 - fx/mapping.rs
 - viz/mod.rs
 - theme.rs
-- ProfileChannel
+- ChannelRef
 - call
 - timecode.rs
 - scene_import.rs
 - Shuffle
-- color_picker.rs
+- text_field
 - OrbitCamera
 - ShutterEffect
 - devices.rs
 - profile.rs
-- ChannelRef
+- engine.rs
 - Toggle<'a>
 - app.js
 - runtime.rs
@@ -117,13 +117,13 @@
 - qxf.rs
 - status.rs
 - layout.rs
-- patch_grid.rs
+- egui
 - paint_item
 - stream_deck/tests.rs
-- audio_trigger_ui.rs
+- ProfileBuilder
 - Placement
-- Show
-- show.rs
+- GroupMember
+- BankScope
 - Changelog
 - duration
 - snap.rs
@@ -131,15 +131,15 @@
 - patch_export.rs
 - ProgrammerMode
 - Object
-- TouchKind
-- EffectKind
+- dialog.rs
+- Scene
 - osc.rs
 - convert.rs
 - feedback.rs
 - streamdeck.rs
 - mcp.rs
 - OutputKind
-- crash.rs
+- model.rs
 - plan
 - streamdeck/tests.rs
 - Command
@@ -147,55 +147,54 @@
 - super
 - CurveShape
 - Profile
-- motion.rs
-- Easing
-- props.rs
+- MoveFx
+- Ui
 - i18n/mod.rs
 - mcp/src/venue.rs
 - media.rs
 - Theme
-- Clip
+- gltf_import.rs
 - enttec_pro.rs
 - Kind
 - window.rs
-- paint_clip
+- Clip
 - Serialize
 - send
 - Function
-- model.rs
-- MoveShape
-- .marker_lane
+- Control
+- FontId
+- advanced.rs
 - AudioPlayer
-- IconButton
+- assist.rs
 - updater.rs
 - ok
-- Discord
+- src/wheel.rs
 - streamdeck.rs
 - file_dialog.rs
 - FxHasher
-- instant
-- outline.rs
+- builtin_fixture_types
+- .row
 - app/src/obs.rs
-- drag.rs
+- wheels.rs
 - ev2.rs
 - Problem
 - server.rs
 - mcp.rs
 - Calibrate
-- widgets/mod.rs
+- wheels_tests.rs
 - Snapshot
 - StreamDecks
-- scene_card.rs
+- blocks.rs
 - midi.rs
 - README.md
 - tools.rs
-- stage_editor.rs
+- StageCanvas
 - ClipAction
-- .add
-- FadeState
-- range_slider.rs
+- Mode
+- .effects_tab
+- .subgroup_bar
 - scene_props.rs
-- DialogKind
+- VizView
 - app.rs
 - Keyboard and MIDI mapping
 - AI assistant (MCP)
@@ -203,69 +202,91 @@
 - ColorPreset
 - color_picker.rs
 - PlanShape
-- .show_items
+- AudioGrid
 - Transform
 - SOUND tab
 - super
 - env
 - OSC, tempo and timecode
-- .end_frame
+- .feedback
 - de.rs
-- FadeCurve
-- stream_deck.rs
+- Mesh
+- app/src/profiles.rs
 - Dialog<'a>
 - Touch surface
 - Discord status
-- DmxFrame
+- MoveShape
 - build-local-artifacts
 - ButtonStyle
-- palettes.rs
+- Fader
 - plain
 - Stream Deck
-- Layer
+- qlc-bundle.rs
 - hid.rs
 - Event
 - Port
 - bridge.rs
 - UpdateBadge
-- label_tokens
-- Quality
+- Discord
+- TouchKind
 - DeckInfo
 - Grip
 - v1.9.0 - 2026-12-21
 - Mounting
-- TexAction
+- props.rs
 - show.rs
-- Mode
+- AppState
 - Protocol
+- MenuItem<'a>
 - FooterButton<'a>
+- Serialize
 - views/sound.rs
 - look.rs
 - announce
+- src/tracking.rs
 - plan.rs
+- drag.rs
 - release.ps1
-- OutlineTab
+- Easing
 - desktop.rs
+- DeckState
 - pointer
 - video_out.rs
 - release-install.md
+- arc
+- label_tokens
 - v1.7.0 - 2026-11-30
+- super
+- FixtureLimits
+- Show
+- ChaserPreset
+- Speed
+- palettes.rs
+- GroupAction
+- Effect
+- Drag
+- Kind
 - with
+- block_props
+- Arrange
+- SceneKind
+- Layer
+- OflError
 - measure.rs
 - mcp/src/profiles.rs
 - views/touch.rs
 
 ## God Nodes (most connected - your core abstractions)
-1. `Ui` - 346 edges
-2. `Engine` - 313 edges
-3. `t()` - 300 edges
-4. `Show` - 261 edges
-5. `AppState` - 160 edges
-6. `Icon` - 124 edges
+1. `Ui` - 359 edges
+2. `Engine` - 318 edges
+3. `t()` - 306 edges
+4. `Show` - 266 edges
+5. `AppState` - 162 edges
+6. `Icon` - 125 edges
 7. `ViewCtx` - 116 edges
-8. `Timeline` - 91 edges
-9. `ChannelKind` - 89 edges
-10. `FixtureType` - 88 edges
+8. `Timeline` - 100 edges
+9. `ChannelKind` - 91 edges
+10. `FixtureType` - 90 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `delete()` --calls--> `t()`  [INFERRED]
@@ -292,15 +313,11 @@
 - 3-file cycle: `crates/app/src/patch_export/pdf.rs -> crates/app/src/viz/faces.rs -> crates/app/src/ui/theme.rs -> crates/app/src/patch_export/pdf.rs`
 - 4-file cycle: `crates/app/src/patch_export/pdf.rs -> crates/app/src/viz/faces.rs -> crates/app/src/viz/mod.rs -> crates/app/src/ui/theme.rs -> crates/app/src/patch_export/pdf.rs`
 
-## Communities (245 total, 18 thin omitted)
-
-### Community 0 - "SoundPlayer"
-Cohesion: 0.11
-Nodes (3): SoundPlayer, SoundBoard, TouchImage
+## Communities (267 total, 22 thin omitted)
 
 ### Community 1 - "library_panel.rs"
-Cohesion: 0.10
-Nodes (18): LibraryDrag, BuilderRequest, Edit, New, Open, Template, template(), builtin_types() (+10 more)
+Cohesion: 0.12
+Nodes (16): LibraryDrag, builtin_types(), drag_ghost(), lib_index(), LibAction, Builder, Delete, LibIndex (+8 more)
 
 ### Community 2 - "discord.rs"
 Cohesion: 0.14
@@ -308,15 +325,15 @@ Nodes (19): APPLICATION_ID, FRAME_MAX, handshake_and_activity(), Link, Link<S>, 
 
 ### Community 3 - "import.rs"
 Cohesion: 0.10
-Nodes (41): Item, address_wins_over_name_and_every_fixture_is_used_once(), by_name(), cv(), empty(), FixtureLink, FixtureMatch, FixtureMatchEntry (+33 more)
+Nodes (42): dot_shows_the_worst_state(), Item, address_wins_over_name_and_every_fixture_is_used_once(), by_name(), cv(), empty(), FixtureLink, FixtureMatch (+34 more)
 
-### Community 4 - "stream_deck/look.rs"
+### Community 4 - "stream_deck/render.rs"
 Cohesion: 0.07
 Nodes (25): fitted(), KeyLook, paint_dial(), paint_key(), paint_page_name(), rgb(), arrange(), ATLAS_W (+17 more)
 
 ### Community 5 - "programmer.rs"
-Cohesion: 0.12
-Nodes (33): Category, All, Beam, Color, Dimmer, Gobo, .ITEMS, category_list() (+25 more)
+Cohesion: 0.10
+Nodes (38): FADER_W, Category, All, Beam, Color, Dimmer, Gobo, .ITEMS (+30 more)
 
 ### Community 6 - "SoundBoard"
 Cohesion: 0.10
@@ -327,24 +344,24 @@ Cohesion: 0.09
 Nodes (22): env, CARGO_TERM_COLOR, jobs, test, os, name, on, pull_request (+14 more)
 
 ### Community 8 - "fx.rs"
-Cohesion: 0.15
-Nodes (33): all_presets_render_every_beam(), apply(), apply_effect(), apply_effect_hold(), Beam, beams(), burst_width_widens_rings(), color_span() (+25 more)
+Cohesion: 0.18
+Nodes (26): all_presets_render_every_beam(), apply(), Beam, beams(), burst_width_widens_rings(), color_span(), ColorFx, fbm() (+18 more)
 
-### Community 9 - "timeline/tests.rs"
-Cohesion: 0.20
-Nodes (14): add_menu_with_obs_lists_scenes_and_sources_in_submenus(), add_menu_without_obs_offers_the_settings_instead_of_empty_lists(), blocks_and_the_play_position_snap_to_markers(), context_menus_add_rename_and_delete_markers(), double_click_renames_marker_and_track_with_the_whole_name_selected(), dragging_moves_a_marker_past_another_and_keeps_which_is_which(), keys_jump_between_markers_and_clicks_select_them(), live_mode_can_jump_but_not_edit() (+6 more)
+### Community 9 - "replace_dialog.rs"
+Cohesion: 0.05
+Nodes (41): layer_goes_to_all_even_if_the_first_already_has_it(), light_settings_leave_media_blocks_alone(), mixed_switch_turns_all_on_first(), Panel, prepare_and_its_channels_for_all(), scenes(), add_menu_with_obs_lists_scenes_and_sources_in_submenus(), add_menu_without_obs_offers_the_settings_instead_of_empty_lists() (+33 more)
 
 ### Community 10 - "mapping/mod.rs"
-Cohesion: 0.23
-Nodes (14): bank_step_wraps(), channel_mapping_sets_live_value(), fire(), fixed_channels_work_without_selection(), index_targets(), is_on(), mapping(), resolve() (+6 more)
+Cohesion: 0.17
+Nodes (18): bank_step_wraps(), channel_mapping_sets_live_value(), fire(), fixed_channels_work_without_selection(), group_set(), index_targets(), is_on(), mapping() (+10 more)
 
-### Community 12 - "replace_dialog.rs"
-Cohesion: 0.10
-Nodes (17): dialog_keeps_its_size_and_replaces(), dim(), error_text(), function_row(), FUNCTION_W, locked_closes_the_dialog(), MAX_MOVES, Open (+9 more)
+### Community 12 - "dialog.rs"
+Cohesion: 0.06
+Nodes (11): Button, Dialog, FOOTER_H, FooterButton, HEADER_H, INPUT_H, LABEL_W, IconButton (+3 more)
 
 ### Community 13 - "viz/library.rs"
-Cohesion: 0.11
-Nodes (18): BLACK, Builder, builtin(), builtins_insert_with_fresh_ids(), DARK, EXT, GREY, load_user() (+10 more)
+Cohesion: 0.13
+Nodes (16): BLACK, Builder, builtin(), builtins_insert_with_fresh_ids(), DARK, EXT, GREY, load_user() (+8 more)
 
 ### Community 14 - "jobs"
 Cohesion: 0.17
@@ -362,17 +379,17 @@ Nodes (27): all_zero_frame_is_compressed(), COMPRESSED_SLOTS, DATA_SLOTS, device
 Cohesion: 0.25
 Nodes (7): Browser source, OBS actions, OBS integration, Setup, Sound of videos, Tips, Video blocks
 
-### Community 18 - "super"
-Cohesion: 0.14
-Nodes (11): FLAG_W, MARKER_H, marker_lane_h(), marker_times(), MarkerUi, PASSED_MS, RENAME_W, on_switches() (+3 more)
+### Community 18 - "Timeline"
+Cohesion: 0.10
+Nodes (12): FLAG_W, MARKER_H, marker_label(), marker_lane_h(), MarkerUi, PASSED_MS, RENAME_W, GridMode (+4 more)
 
 ### Community 19 - "MenuAction"
 Cohesion: 0.06
 Nodes (30): MenuAction, About, AudioFade, AudioMaster, AudioMute, CheckUpdates, DmxLevels, ExportPatchList (+22 more)
 
 ### Community 20 - "Control"
-Cohesion: 0.06
-Nodes (38): Overlay, MapFile, WindowState, add_find_and_json(), ButtonMode, Toggle, Value, channels_key() (+30 more)
+Cohesion: 0.09
+Nodes (20): add_find_and_json(), ButtonMode, Toggle, Value, Feedback, FeedbackState, Input, Key (+12 more)
 
 ### Community 21 - "changelog.rs"
 Cohesion: 0.14
@@ -383,12 +400,12 @@ Cohesion: 0.02
 Nodes (86): Icon, AlignH, AlignV, ArrangeGrid, ArrangeRow, ArrowsH, Builder, Camera (+78 more)
 
 ### Community 23 - "core/src/audio.rs"
-Cohesion: 0.06
-Nodes (45): audio_segment(), analyze(), Analyzer, AudioAnalysis, AudioGrid, AudioSegment, bands_separate_kick_and_hats(), bassline_and_intro_keep_the_grid() (+37 more)
+Cohesion: 0.08
+Nodes (40): analyze(), Analyzer, bands_separate_kick_and_hats(), bassline_and_intro_keep_the_grid(), Biquad, BPM_MAX, BPM_MIN, detect_grid() (+32 more)
 
 ### Community 24 - "rig.rs"
-Cohesion: 0.08
-Nodes (34): linear_to_srgb(), load(), loads_base_color_texture(), loads_embedded_triangle_with_node_transform(), MAX_TRIANGLES, percent_decode(), RawPart, smooth_normals() (+26 more)
+Cohesion: 0.23
+Nodes (19): Beam, bracket(), build(), cell_light(), color_wheel(), cube(), cylinder(), gobo() (+11 more)
 
 ### Community 25 - "steps"
 Cohesion: 0.08
@@ -399,20 +416,20 @@ Cohesion: 0.29
 Nodes (7): env, if, needs, outputs, runs-on, host, val
 
 ### Community 27 - "tests.rs"
-Cohesion: 0.05
-Nodes (67): Desk, dial_follows_the_mouse(), find(), keys_trigger_when_not_editing(), page_is_added_filled_and_arranged(), page_is_offered_in_the_web_remote_by_a_switch(), page_key_changes_the_page_shown(), SIZE (+59 more)
+Cohesion: 0.07
+Nodes (53): a_pulsing_dimmer_effect_does_not_pull_the_position_down(), blending_does_not_depend_on_the_order_of_values(), blind_keeps_output_but_monitor_shows_edits(), color_fx_drives_rgb_and_moves(), crossfade_is_a_morph(), cv(), end_scene_follows_jump_to(), fades_between_steps_and_loops() (+45 more)
 
 ### Community 28 - "fx_ui.rs"
-Cohesion: 0.11
-Nodes (30): Id, color_fx_ui(), edit_colors(), label_row(), LABEL_W, paint_strip(), palette_editor(), PaletteStore (+22 more)
+Cohesion: 0.08
+Nodes (39): Id, apply_trigger_pick(), trigger_cx(), trigger_ui(), TriggerAction, CancelPick, None, Pick (+31 more)
 
 ### Community 29 - "Note"
 Cohesion: 0.05
 Nodes (41): Note, .ALL, AmberFolded, AnglesClamped, AnglesKept, BrightnessToDimmer, CellsDropped, CellsRepeated (+33 more)
 
 ### Community 30 - "ofl/src/lib.rs"
-Cohesion: 0.10
-Nodes (17): git(), main(), run(), dedupe_keys(), git(), main(), qxf_files(), run() (+9 more)
+Cohesion: 0.15
+Nodes (12): best_match_finds_easy_view_names(), embedded_library_has_ofl_and_qlc(), embedded_library_loads(), EMBEDDED_OFL, EMBEDDED_QLC, fill_details(), fill_physical(), Library (+4 more)
 
 ### Community 31 - "missing_audio.rs"
 Cohesion: 0.21
@@ -426,13 +443,13 @@ Nodes (7): AutoSave, autosave_only_when_due_dirty_and_saved_before(), now_secs()
 Cohesion: 0.80
 Nodes (5): dmxcraft, dmxcraft-core, dmxcraft-mcp, dmxcraft-ofl, dmxcraft-output
 
-### Community 34 - "core/src/lib.rs"
-Cohesion: 0.06
-Nodes (17): ChannelDef, ChannelRange, open_value_takes_the_highest_open_range(), RangeEffect, Closed, Color, Gobo, Open (+9 more)
+### Community 34 - "ChannelDef"
+Cohesion: 0.11
+Nodes (14): ChannelDef, ChannelRange, open_value_takes_the_highest_open_range(), RangeEffect, Closed, Color, Gobo, Open (+6 more)
 
 ### Community 36 - "t"
-Cohesion: 0.05
-Nodes (64): t(), text_field(), kind_color(), editor(), capability_fields(), card_row(), category_label(), check() (+56 more)
+Cohesion: 0.06
+Nodes (55): fine_mark(), kind_color(), paint_symbol(), capability_fields(), card_row(), category_label(), check(), color_label() (+47 more)
 
 ### Community 37 - "updater.rs"
 Cohesion: 0.14
@@ -447,8 +464,8 @@ Cohesion: 0.13
 Nodes (3): Emoji, install(), SystemFonts
 
 ### Community 40 - "FixtureAction"
-Cohesion: 0.08
-Nodes (30): fixture_pos(), apply(), FixtureAction, AddToGroup, Copy, CopyLayout, Cut, Delete (+22 more)
+Cohesion: 0.07
+Nodes (36): fixture_pos(), apply(), FixtureAction, AddToGroup, Copy, CopyLayout, Cut, Delete (+28 more)
 
 ### Community 41 - "scene_grid.rs"
 Cohesion: 0.07
@@ -456,19 +473,19 @@ Nodes (54): CARD_H, COMPACT_H, programmer_values(), Action, Bank, Compact, Creat
 
 ### Community 42 - "replace.rs"
 Cohesion: 0.11
-Nodes (31): apply_replace(), apply_to_engine(), axis_range(), ChannelRow, context(), Ctx, effect_lights(), for_controls() (+23 more)
+Nodes (29): channels_key(), range_element(), apply_replace(), apply_to_engine(), ChannelRow, Ctx, effect_lights(), for_controls() (+21 more)
 
 ### Community 43 - ".end_frame"
-Cohesion: 0.11
-Nodes (34): alt_click(), button(), button_rect(), channel_name(), color(), describe(), describe_mapping(), fader() (+26 more)
+Cohesion: 0.13
+Nodes (30): alt_click(), button(), button_rect(), fader(), fader_channels(), fires_id(), fixed_target(), in_rotated() (+22 more)
 
 ### Community 44 - "deck.rs"
-Cohesion: 0.12
-Nodes (20): MK2, PLUS, arrow_keys_stay_on_the_grid(), bank_fills_the_free_keys_once(), BODY_PAD, deck_grid_of(), DIAL_H, Edit (+12 more)
+Cohesion: 0.10
+Nodes (26): MK2, PLUS, add_page(), add_deck_page(), arrow_keys_stay_on_the_grid(), bank_fills_the_free_keys_once(), BODY_PAD, deck_grid_of() (+18 more)
 
-### Community 45 - "viz/render.rs"
+### Community 45 - "Gpu"
 Cohesion: 0.06
-Nodes (39): cone(), cube(), cylinder(), Mesh, meshes_are_valid(), plane(), truss(), tube() (+31 more)
+Nodes (30): ADDITIVE, Bloom, BLOOM_LEVELS, buffer(), DEPTH, Frame3d, fullscreen_pipeline(), Globals (+22 more)
 
 ### Community 46 - "DMXCraft – notes for AI assistants"
 Cohesion: 0.40
@@ -478,17 +495,17 @@ Nodes (4): DMXCraft – notes for AI assistants, Orientation (save tokens), Rule
 Cohesion: 0.13
 Nodes (3): DmxCraftApp, fill_types(), repair_window_size()
 
-### Community 48 - "t"
+### Community 48 - "settings_window.rs"
 Cohesion: 0.06
-Nodes (54): cable_belongs_to_one_universe(), DECK_BRIGHTNESS, default_instance_name(), hidden_tabs_from_old_setting(), last_tab_stays(), RECENT_MAX, Settings, StreamDeckSettings (+46 more)
+Nodes (55): cable_belongs_to_one_universe(), DECK_BRIGHTNESS, default_instance_name(), hidden_tabs_from_old_setting(), last_tab_stays(), RECENT_MAX, Settings, StreamDeckSettings (+47 more)
 
 ### Community 49 - "replace/tests.rs"
-Cohesion: 0.19
-Nodes (34): FixtureType, a_type_the_show_already_uses_is_not_overwritten(), cells_map_one_to_one(), cmy(), cmy_flags_and_mixed_colors(), color_wheel_to_rgb_and_back(), details_list_every_channel(), drgb() (+26 more)
+Cohesion: 0.21
+Nodes (34): a_type_the_show_already_uses_is_not_overwritten(), cells_map_one_to_one(), cmy(), cmy_flags_and_mixed_colors(), color_wheel_to_rgb_and_back(), details_list_every_channel(), drgb(), effect_scenes_open_the_new_dimmer() (+26 more)
 
 ### Community 50 - "menu.rs"
-Cohesion: 0.09
-Nodes (11): begin(), context(), ICON_SLOT, item(), ITEM_H, MenuItem, MenuItem<'a>, MIN_W (+3 more)
+Cohesion: 0.13
+Nodes (10): begin(), context(), ICON_SLOT, item(), ITEM_H, MenuItem, MIN_W, separator() (+2 more)
 
 ### Community 51 - "remote/mod.rs"
 Cohesion: 0.05
@@ -496,115 +513,115 @@ Nodes (51): addresses(), APP_JS, apply(), CLIENT_TIMEOUT, Cmd, Color, Press, Tra
 
 ### Community 52 - "src/touch.rs"
 Cohesion: 0.11
-Nodes (15): deck_page_holds_one_element_per_key(), deck_pages_load_and_deleted_pages_leave_no_target(), DeckSlot, Dial, Key, images_are_pruned_and_old_integer_positions_load(), items_find_free_spots(), json_roundtrip_and_cleanup() (+7 more)
+Nodes (16): deck_page_holds_one_element_per_key(), deck_pages_load_and_deleted_pages_leave_no_target(), DeckSlot, Dial, Key, images_are_pruned_and_old_integer_positions_load(), items_find_free_spots(), json_roundtrip_and_cleanup() (+8 more)
 
 ### Community 53 - "send_frame"
 Cohesion: 0.10
 Nodes (16): Box<dyn serialport::SerialPort>, BREAK, DMX_BAUD, DmxLine, frame_is_break_mark_startcode_and_512_channels(), frame_over_pseudo_terminal(), FRAME_TIME, FTDI_VENDOR_ID (+8 more)
 
 ### Community 54 - "time_field.rs"
-Cohesion: 0.13
-Nodes (16): click_opens_a_number_for_typing(), COMPACT_W, dragging_still_counts_and_opens_nothing(), escape_leaves_the_value_alone(), FINE_STEP_MS, format(), MAX_MS, paint_unit() (+8 more)
+Cohesion: 0.12
+Nodes (17): click_opens_a_number_for_typing(), COMPACT_W, dragging_still_counts_and_opens_nothing(), escape_leaves_the_value_alone(), FINE_STEP_MS, format(), MAX_MS, paint_unit() (+9 more)
 
 ### Community 55 - "sync/mod.rs"
-Cohesion: 0.11
-Nodes (20): FeedbackConfig, Config, DEFAULT_OSC_PORT, find_scene(), Info, LINK_PEER_TIMEOUT, Listener, lock() (+12 more)
+Cohesion: 0.12
+Nodes (15): FeedbackConfig, Config, DEFAULT_OSC_PORT, find_scene(), Info, LINK_PEER_TIMEOUT, Listener, osc_commands_drive_the_engine() (+7 more)
 
 ### Community 57 - "src/heads.rs"
 Cohesion: 0.11
-Nodes (27): a_layout_without_heads_turns_recognition_off(), bar(), blocks_are_found_between_master_channels(), channels_of_the_fixture_are_set_on_their_head(), detect_heads(), distribute_blocks(), FixtureType, grid_axes() (+19 more)
+Nodes (28): a_layout_without_heads_turns_recognition_off(), bar(), blocks_are_found_between_master_channels(), channels_of_the_fixture_are_set_on_their_head(), detect_heads(), distribute_blocks(), FixtureType, grid_axes() (+20 more)
 
 ### Community 58 - "Venue"
-Cohesion: 0.08
-Nodes (23): renumber(), apply_texture(), aim_fixtures(), color_field(), duplicate_object(), floor_height(), number(), percent() (+15 more)
+Cohesion: 0.15
+Nodes (7): load_file(), fixture_folders_are_exclusive(), FixtureFolder, Texture, Object, room_and_tree(), Venue
 
 ### Community 59 - "network.rs"
-Cohesion: 0.13
-Nodes (22): artnet_arrives_at_the_destination(), ARTNET_BROADCAST, artnet_destination(), ARTNET_LEN, artnet_packet(), artnet_packet_layout(), ARTNET_PORT, channels() (+14 more)
+Cohesion: 0.12
+Nodes (23): artnet_arrives_at_the_destination(), ARTNET_BROADCAST, artnet_destination(), ARTNET_LEN, artnet_packet(), artnet_packet_layout(), ARTNET_PORT, channels() (+15 more)
 
 ### Community 60 - "DmxOutput"
-Cohesion: 0.10
-Nodes (7): NullOutput, RecordingOutput, DmxOutput, OutputConfig, OutputError, NotFound, Transfer
+Cohesion: 0.06
+Nodes (12): addresses_are_one_based(), DmxFrame, UNIVERSE_SIZE, Engine, NullOutput, RecordingOutput, DmxOutput, OutputConfig (+4 more)
 
 ### Community 61 - "stage.rs"
-Cohesion: 0.07
-Nodes (37): click_selection(), copy_look(), fx_button(), GroupAction, AddSelection, Delete, New, Open (+29 more)
+Cohesion: 0.11
+Nodes (22): click_selection(), copy_look(), fx_button(), LookAction, Copy, Paste, mapping_handles(), mapping_target() (+14 more)
 
 ### Community 63 - "Sync"
-Cohesion: 0.17
-Nodes (9): artnet_timecode_arrives_over_udp(), listen(), ListenStatus, Error, Listening, Off, osc_arrives_over_udp(), shared_socket() (+1 more)
+Cohesion: 0.15
+Nodes (11): artnet_timecode_arrives_over_udp(), listen(), ListenStatus, Error, Listening, Off, lock(), osc_arrives_over_udp() (+3 more)
 
 ### Community 65 - "Timeline"
-Cohesion: 0.09
-Nodes (22): marker_label(), audio_grid_sets_tempo_and_offset(), fade_curve_fast_then_slow(), fades(), GridMode, Beat, Time, group_moves_together_without_covering_others() (+14 more)
+Cohesion: 0.08
+Nodes (27): Scene, audio_grid_sets_tempo_and_offset(), ClipContent, Audio, Group, Obs, Scene, Video (+19 more)
 
 ### Community 66 - "control/timeline.rs"
 Cohesion: 0.07
-Nodes (28): audio_marks(), AUDIO_TRACK_H, DEFAULT_CLIP_MS, Drag, FadeIn, FadeOut, Lead, Left (+20 more)
+Nodes (28): audio_marks(), AUDIO_TRACK_H, DEFAULT_CLIP_MS, EDGE, fmt_ms(), HEADER_W, HeaderAction, Delete (+20 more)
 
 ### Community 67 - "plan_replace"
-Cohesion: 0.22
-Nodes (3): Layout<'a>, norm(), Tx<'a>
+Cohesion: 0.17
+Nodes (11): K, context(), Layout<'a>, MIX, NAMED, norm(), plan_replace(), rgb_channels() (+3 more)
 
 ### Community 68 - "steps"
 Cohesion: 0.10
 Nodes (19): jobs, msi, runs-on, steps, name, on, push, workflow_dispatch (+11 more)
 
-### Community 69 - "fader.rs"
+### Community 69 - "stream_deck.rs"
 Cohesion: 0.10
-Nodes (17): DOT_H, Fader, FADER_W, FaderEvent, Changed, None, Release, ToggleFx (+9 more)
+Nodes (18): Decks, DIAL_FINE, DIAL_STEP, first_page(), fitting(), go_to(), grid_of(), Held (+10 more)
 
 ### Community 70 - "stage_canvas.rs"
 Cohesion: 0.14
 Nodes (19): AMBER, BOX, Camera, fit(), fixture_rect(), live_colors(), paint_effects(), paint_fixture() (+11 more)
 
 ### Community 71 - "app/src/audio.rs"
-Cohesion: 0.11
-Nodes (19): analysis(), analyze_file(), cache_file(), DECLICK, duration_ms(), has_sound(), mp3_decoder_can_seek(), open_decoder() (+11 more)
+Cohesion: 0.13
+Nodes (16): analysis(), analyze_file(), cache_file(), DECLICK, duration_ms(), has_sound(), mp3_decoder_can_seek(), open_decoder() (+8 more)
 
 ### Community 72 - "Show"
-Cohesion: 0.12
-Nodes (10): HeadLayout, HeadOf, Show, .VIRTUAL_DIMMER, Fixture, PatchError, BadUniverse, OutOfRange (+2 more)
+Cohesion: 0.10
+Nodes (12): HeadOf, Show, .VIRTUAL_DIMMER, Fixture, Group, PatchError, BadUniverse, OutOfRange (+4 more)
 
 ### Community 73 - "feature.rs"
-Cohesion: 0.11
-Nodes (20): block(), chaser_levels(), ChaserFx, ChaserPreset, .ALL, Fill, Inward, Outward (+12 more)
+Cohesion: 0.17
+Nodes (14): apply_levels(), block(), chaser_levels(), ChaserFx, curve_levels(), curve_phasing_shifts_beams(), CurveFx, custom_value() (+6 more)
 
 ### Community 74 - "titlebar.rs"
 Cohesion: 0.14
 Nodes (23): AudioInfo, clip(), delete(), HEIGHT, k(), levels(), lock(), main_menu() (+15 more)
 
 ### Community 75 - "core/src/venue.rs"
-Cohesion: 0.12
-Nodes (11): aim_at_points_beam_to_target(), aiming_a_moving_head_inverts_its_direction(), IDENTITY, moving_head_aim(), moving_head_direction(), mul(), rotation(), rotation_order_x_then_y_then_z() (+3 more)
+Cohesion: 0.11
+Nodes (13): aiming_a_moving_head_inverts_its_direction(), Environment, hang_below_nearest_truss(), IDENTITY, Material, moving_head_aim(), moving_head_direction(), mul() (+5 more)
 
-### Community 76 - "MoveFx"
-Cohesion: 0.15
-Nodes (6): circle_goes_round(), dist(), local_roundtrip(), MoveFx, quad(), smoothing_cuts_corners()
+### Community 76 - "motion.rs"
+Cohesion: 0.17
+Nodes (14): a_line_uses_the_whole_field(), along(), catmull(), dist(), insert_and_remove_points(), lerp(), points_jump(), points_travel_the_closed_path() (+6 more)
 
 ### Community 77 - "fx/mapping.rs"
 Cohesion: 0.17
 Nodes (9): every_preset_gives_colors(), glyph(), local_inside_and_outside(), MappingFx, mix(), smooth(), text_level(), transform() (+1 more)
 
 ### Community 78 - "viz/mod.rs"
-Cohesion: 0.07
-Nodes (40): apply_placement(), AXIS_COLORS, decode_texture(), deg_quat(), euler_matches_core_rotation(), floor_plan(), FloorShape, GizmoDrag (+32 more)
+Cohesion: 0.09
+Nodes (36): apply_placement(), AXIS_COLORS, decode_texture(), deg_quat(), euler_matches_core_rotation(), floor_plan(), FloorShape, GizmoDrag (+28 more)
 
 ### Community 79 - "theme.rs"
 Cohesion: 0.05
 Nodes (77): accent(), accent_dim(), accent_hover(), Active, apply(), BAND_HIGH, BAND_LOW, BAND_MID (+69 more)
 
-### Community 80 - "ProfileChannel"
-Cohesion: 0.36
-Nodes (5): add_range_until_every_value_is_used(), normalize_repairs_gaps(), ProfileChannel, ranges(), ranges_always_cover_0_to_255()
+### Community 80 - "ChannelRef"
+Cohesion: 0.12
+Nodes (4): lerp(), PlayingScene, count_controls(), ChannelRef
 
 ### Community 81 - "call"
-Cohesion: 0.16
-Nodes (32): add_effect(), add_fixtures(), base64(), build_steps(), call(), changed_scene(), channel_kind(), collect_values() (+24 more)
+Cohesion: 0.22
+Nodes (28): add_clips(), add_effect(), add_fixtures(), apply_clip_fields(), build_steps(), call(), changed_scene(), create_scene() (+20 more)
 
 ### Community 82 - "timecode.rs"
-Cohesion: 0.10
-Nodes (19): add_frames(), ARTNET_PORT, artnet_timecode(), Chase, chase_starts_follows_and_stops(), CHASE_TOLERANCE_MS, Clock, clock_freewheels_and_holds() (+11 more)
+Cohesion: 0.09
+Nodes (22): midi_timecode(), add_frames(), ARTNET_PORT, artnet_timecode(), Chase, chase_starts_follows_and_stops(), CHASE_TOLERANCE_MS, Clock (+14 more)
 
 ### Community 83 - "scene_import.rs"
 Cohesion: 0.11
@@ -614,13 +631,13 @@ Nodes (26): bank_row(), body(), Desk, DETAILS_H, dialog_selects_imports_and_is_o
 Cohesion: 0.13
 Nodes (5): Engine, PlayingScene, Random, Rng, Shuffle
 
-### Community 85 - "color_picker.rs"
-Cohesion: 0.14
-Nodes (16): CANVAS_COLORS, canvas_swatches(), color_picker(), color_swatches(), hsv_color(), HUE_H, parse_hex(), PRESET_COLORS (+8 more)
+### Community 85 - "text_field"
+Cohesion: 0.07
+Nodes (24): CANVAS_COLORS, canvas_swatches(), color_picker(), hsv_color(), HUE_H, parse_hex(), PRESET_COLORS, SV_H (+16 more)
 
 ### Community 86 - "OrbitCamera"
-Cohesion: 0.11
-Nodes (11): apply_camera(), camera_json(), camera_views_and_values(), find_point(), quality(), quality_key(), VizView, OrbitCamera (+3 more)
+Cohesion: 0.22
+Nodes (3): OrbitCamera, overview_shows_the_plan_unmirrored(), ray_through_center_hits_target()
 
 ### Community 87 - "ShutterEffect"
 Cohesion: 0.09
@@ -628,26 +645,26 @@ Nodes (19): ShutterEffect, .ALL, Burst, Closed, Lightning, Open, Pulse, RampDown
 
 ### Community 88 - "devices.rs"
 Cohesion: 0.08
-Nodes (21): ARTNET_KEY, DeviceOutput, DmxDevice, Driver, ArtNet, EnttecPro, OpenDmx, Sacn (+13 more)
+Nodes (19): ARTNET_KEY, DeviceOutput, Driver, ArtNet, EnttecPro, OpenDmx, Sacn, Udmx (+11 more)
 
 ### Community 89 - "profile.rs"
-Cohesion: 0.09
-Nodes (20): beam_angle_order_gives_the_zoom_direction(), CATEGORIES, DMX_CONNECTORS, entity(), entity_text(), fixture_types_detect_kinds_and_keep_keys(), heads_of_a_mode_reach_the_fixture_type(), import_real_ofl_with_16bit_ranges() (+12 more)
-
-### Community 90 - "ChannelRef"
 Cohesion: 0.07
-Nodes (20): lerp(), MAX_STEP_ADVANCES_PER_TICK, PAN_DEG_PER_S, PlayingScene, RELEASE_DARK_MS, RELEASE_LIGHT_MS, SETTLE_MS, TILT_DEG_PER_S (+12 more)
+Nodes (25): add_range_until_every_value_is_used(), beam_angle_order_gives_the_zoom_direction(), CATEGORIES, DMX_CONNECTORS, entity(), entity_text(), fixture_types_detect_kinds_and_keep_keys(), heads_of_a_mode_reach_the_fixture_type() (+17 more)
+
+### Community 90 - "engine.rs"
+Cohesion: 0.15
+Nodes (13): FadeState, In, Out, MAX_STEP_ADVANCES_PER_TICK, PAN_DEG_PER_S, RELEASE_DARK_MS, RELEASE_LIGHT_MS, SETTLE_MS (+5 more)
 
 ### Community 92 - "app.js"
 Cohesion: 0.06
 Nodes (82): alpha(), api(), applyTheme(), askPin(), buildTabs(), clamp(), colorOf(), contain() (+74 more)
 
 ### Community 93 - "runtime.rs"
-Cohesion: 0.12
-Nodes (12): engine_keeps_running_without_device(), Failing, output_keeps_running_after_a_panic_elsewhere(), OutputStatus, Connecting, Error, Running, Stopped (+4 more)
+Cohesion: 0.15
+Nodes (11): engine_keeps_running_without_device(), output_keeps_running_after_a_panic_elsewhere(), OutputStatus, Connecting, Error, Running, Stopped, RECONNECT_DELAY (+3 more)
 
 ### Community 94 - "ChannelKind"
-Cohesion: 0.05
+Cohesion: 0.06
 Nodes (27): FxPreview, ChannelKind, .ALL, Amber, Blue, ColorWheel, Control, Dimmer (+19 more)
 
 ### Community 95 - "textures.rs"
@@ -659,8 +676,8 @@ Cohesion: 0.06
 Nodes (32): cap_for_kind(), Capability, CapabilityKind, .ALL, ColorIntensity, ColorPreset, ColorTemperature, Effect (+24 more)
 
 ### Community 97 - "pdf.rs"
-Cohesion: 0.08
-Nodes (10): A4, deflate(), Doc<'a>, Font, font_name(), FontId, MISSING, SYSTEM_INFO (+2 more)
+Cohesion: 0.12
+Nodes (6): A4, deflate(), Font, MISSING, SYSTEM_INFO, write_font()
 
 ### Community 98 - "udmx.rs"
 Cohesion: 0.13
@@ -671,7 +688,7 @@ Cohesion: 0.09
 Nodes (22): default_palette(), MapPreset, .ALL, Bounce, Burst, Butterfly, Explosion, Fire (+14 more)
 
 ### Community 100 - "audio_triggers.rs"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (17): compute(), env_key(), EnvState, Failed, Loading, Ready, fire(), is_fader() (+9 more)
 
 ### Community 101 - "qxf.rs"
@@ -679,47 +696,47 @@ Cohesion: 0.14
 Nodes (12): Physics, channel_def(), child(), convert_qxf(), converts_modes_and_kinds(), kind_from_group(), kind_from_preset(), qlc_physical() (+4 more)
 
 ### Community 102 - "status.rs"
-Cohesion: 0.18
-Nodes (15): dot_color(), dot_shows_the_worst_state(), Link, LinkState, Idle, Ok, Problem, load_color() (+7 more)
+Cohesion: 0.20
+Nodes (14): dot_color(), Link, LinkState, Idle, Ok, Problem, load_color(), LOAD_CRITICAL (+6 more)
 
 ### Community 103 - "layout.rs"
 Cohesion: 0.14
 Nodes (20): ACCENT, both_variants_render_as_pdf_with_several_pages(), builtin_font(), bundled_fonts_have_the_needed_characters(), fit_widths(), INK, MUTED, NOTO_SEMIBOLD (+12 more)
 
-### Community 104 - "patch_grid.rs"
-Cohesion: 0.23
-Nodes (11): CELL_H_MAX, CELL_H_MIN, clip(), COLUMNS, Drag, GridMode, Patch, PatchGrid (+3 more)
+### Community 104 - "egui"
+Cohesion: 0.10
+Nodes (19): View, body(), caption(), FixtureSettings, hanging_of(), range_row(), SetupView, CELL_H_MAX (+11 more)
 
 ### Community 105 - "paint_item"
-Cohesion: 0.14
+Cohesion: 0.13
 Nodes (26): paint_pad(), turn_dial(), height_bar_only_with_a_target_and_room(), mapping_of(), button_on(), content_rect(), current_target(), current_target_id() (+18 more)
 
 ### Community 106 - "stream_deck/tests.rs"
-Cohesion: 0.18
-Nodes (14): button(), draw_keys(), every_key_and_strip_part_gets_a_picture(), fired(), key_triggers_like_a_touch_button(), lock_blocks_presses_but_not_releases(), long_press_waits(), looks_change_with_the_state_only() (+6 more)
+Cohesion: 0.17
+Nodes (15): button(), draw_keys(), every_key_and_strip_part_gets_a_picture(), fired(), key_triggers_like_a_touch_button(), lock_blocks_presses_but_not_releases(), long_press_waits(), looks_change_with_the_state_only() (+7 more)
 
-### Community 107 - "audio_trigger_ui.rs"
-Cohesion: 0.25
-Nodes (9): apply_trigger_pick(), trigger_cx(), trigger_ui(), TriggerAction, CancelPick, None, Pick, TriggerCx (+1 more)
+### Community 107 - "ProfileBuilder"
+Cohesion: 0.13
+Nodes (12): BuilderRequest, Edit, New, Open, Template, FileJob, Export, Import (+4 more)
 
 ### Community 108 - "Placement"
-Cohesion: 0.24
-Nodes (14): core_direction_matches_visualizer(), hanging_moving_head_directions(), angles(), Calibration, CalPoint, finds_position_and_rotation_from_four_marks(), fit(), Head (+6 more)
+Cohesion: 0.20
+Nodes (15): core_direction_matches_visualizer(), hanging_moving_head_directions(), angles(), Calibration, CalPoint, finds_position_and_rotation_from_four_marks(), fit(), Head (+7 more)
 
-### Community 109 - "Show"
-Cohesion: 0.09
-Nodes (13): cv(), demo_is_valid(), demo_show(), empty_show(), ensure_builtin_types(), GroupMember, members_length(), SceneGroup (+5 more)
+### Community 109 - "GroupMember"
+Cohesion: 0.22
+Nodes (4): GroupMember, members_length(), SceneGroup, Show
 
-### Community 110 - "show.rs"
-Cohesion: 0.08
-Nodes (16): BankScope, All, Bank, Banks, Off, OutsideBank, duplicate_zone_copies_scenes_behind_original(), free_scenes_get_a_bank() (+8 more)
+### Community 110 - "BankScope"
+Cohesion: 0.15
+Nodes (8): BankScope, All, Bank, Banks, Off, OutsideBank, SceneSettings, Zone
 
 ### Community 111 - "Changelog"
 Cohesion: 0.12
 Nodes (15): Added, Added, Added, Added, Changed, Changed, Changelog, Fixed (+7 more)
 
 ### Community 112 - "duration"
-Cohesion: 0.16
+Cohesion: 0.18
 Nodes (8): Fullscreen, MAX_WAIT, Moving, SETTLE, STABLE_FRAMES, Step, Enter, Maximize
 
 ### Community 113 - "snap.rs"
@@ -736,27 +753,27 @@ Nodes (14): empty_show_and_missing_type(), export(), file_name(), fixture_type()
 
 ### Community 116 - "ProgrammerMode"
 Cohesion: 0.10
-Nodes (13): ProgrammerMode, Blind, Edit, Live, items_mode(), Layer, Live, Programmer (+5 more)
+Nodes (12): ProgrammerMode, Blind, Edit, Live, Layer, Live, Programmer, Quick (+4 more)
 
 ### Community 117 - "Object"
 Cohesion: 0.23
 Nodes (8): axes(), Face, FaceDrag, faces(), hit(), MIN_LEN, paint(), SIZE
 
-### Community 118 - "TouchKind"
-Cohesion: 0.20
-Nodes (8): TouchKind, Button, Color, Fader, Knob, Label, Tracking, Xy
+### Community 118 - "dialog.rs"
+Cohesion: 0.23
+Nodes (6): HANDLE, label(), LABEL_H, SectionFader, SlotTile, VALUE_H
 
-### Community 119 - "EffectKind"
-Cohesion: 0.13
-Nodes (11): EffectKind, .ALL, ChaserFx, ColorFx, ColorMappings, CurveFx, Mappings, MoveFx (+3 more)
+### Community 119 - "Scene"
+Cohesion: 0.09
+Nodes (12): EffectKind, .ALL, ChaserFx, ColorFx, ColorMappings, CurveFx, Mappings, MoveFx (+4 more)
 
 ### Community 120 - "osc.rs"
 Cohesion: 0.18
 Nodes (17): decoded(), names_that_cannot_be_addresses_are_skipped(), cmd(), decode(), decode_into(), decodes_messages_and_bundles(), message(), OscArg (+9 more)
 
 ### Community 121 - "convert.rs"
-Cohesion: 0.12
-Nodes (30): angle_range(), capabilities(), channel_kind(), convert_fixture(), default_value(), degrees(), fine_aliases(), Lookup (+22 more)
+Cohesion: 0.14
+Nodes (26): angle_range(), capabilities(), channel_kind(), convert_fixture(), default_value(), degrees(), fine_aliases(), Lookup (+18 more)
 
 ### Community 122 - "feedback.rs"
 Cohesion: 0.13
@@ -774,9 +791,9 @@ Nodes (13): bridge_command(), installed_bridge(), McpLink, McpStatus, Error, Off
 Cohesion: 0.29
 Nodes (4): OutputKind, .ALL, Devices, Simulation
 
-### Community 126 - "crash.rs"
-Cohesion: 0.16
-Nodes (11): arm(), Armed, civil(), emergency_save(), install(), log_file(), marker_file(), MAX_LOG (+3 more)
+### Community 126 - "model.rs"
+Cohesion: 0.10
+Nodes (6): B64, b64_decode(), b64_encode(), Model, ModelPart, part_roundtrip_through_json()
 
 ### Community 127 - "plan"
 Cohesion: 0.29
@@ -795,68 +812,64 @@ Cohesion: 0.25
 Nodes (14): apply(), button(), fader(), hidden_tracking_follow_works(), Input, Press, Value, programmer() (+6 more)
 
 ### Community 131 - "super"
-Cohesion: 0.27
-Nodes (3): glyph(), LIBRARY, paint()
+Cohesion: 0.24
+Nodes (4): glyph(), LIBRARY, paint(), ICON_FAMILY
 
 ### Community 132 - "CurveShape"
 Cohesion: 0.14
 Nodes (13): CurveShape, .ALL, Custom, InverseRamp, Pulse, Ramp, Random, Sine (+5 more)
 
 ### Community 133 - "Profile"
-Cohesion: 0.07
-Nodes (23): AppProfiles, delete(), file(), load_all(), load_user(), save(), sort(), sort_user() (+15 more)
+Cohesion: 0.12
+Nodes (13): AppProfiles, add_head(), current(), distributed(), fit(), super::ProfileBuilder, split(), fine_names() (+5 more)
 
-### Community 134 - "motion.rs"
-Cohesion: 0.24
-Nodes (9): along(), catmull(), insert_and_remove_points(), lerp(), points_travel_the_closed_path(), proj(), seg_dist(), speed_curve_fast_then_slow() (+1 more)
+### Community 135 - "MoveFx"
+Cohesion: 0.23
+Nodes (4): apply(), circle_goes_round(), local_roundtrip(), MoveFx
 
-### Community 135 - "Easing"
-Cohesion: 0.14
-Nodes (12): EaseScope, Cycle, Leg, Easing, .ALL, Custom, EaseIn, EaseInOut (+4 more)
-
-### Community 136 - "props.rs"
+### Community 136 - "Ui"
 Cohesion: 0.06
-Nodes (38): moved_out(), programmer_rail(), grid_of(), audio_control(), missing_alert(), show(), window_buttons(), fold_section() (+30 more)
+Nodes (24): select_all(), ViewCtx, VizView, drag_row(), DragFixtures, drop_marker(), move_objects(), moving_into_rotated_group_keeps_world_place() (+16 more)
 
 ### Community 137 - "i18n/mod.rs"
-Cohesion: 0.12
-Nodes (10): all_texts_translated(), DE, fill(), Lang, .ALL, De, En, tr! (+2 more)
+Cohesion: 0.07
+Nodes (21): arm(), Armed, civil(), emergency_save(), install(), log_file(), marker_file(), MAX_LOG (+13 more)
 
 ### Community 138 - "mcp/src/venue.rs"
 Cohesion: 0.43
 Nodes (11): add_object(), add_truss_and_hang_fixture(), apply_object(), delete_objects(), get_venue(), num(), object_json(), place_fixtures() (+3 more)
 
 ### Community 139 - "media.rs"
-Cohesion: 0.08
+Cohesion: 0.07
 Nodes (29): add_block_menu(), AddBlock, Audio, Obs, ObsSettings, Video, default_media_track(), free_media_track() (+21 more)
 
 ### Community 140 - "Theme"
-Cohesion: 0.07
-Nodes (24): Theme, .ALL, Contrast, Daylight, Ember, Midnight, Night, Paper (+16 more)
+Cohesion: 0.04
+Nodes (40): Theme, .ALL, Contrast, Daylight, Ember, Midnight, Night, Paper (+32 more)
 
-### Community 141 - "Clip"
-Cohesion: 0.12
-Nodes (9): Clip, ClipContent, Audio, Group, Obs, Scene, Video, level_points_shape_the_course() (+1 more)
+### Community 141 - "gltf_import.rs"
+Cohesion: 0.17
+Nodes (8): linear_to_srgb(), load(), loads_base_color_texture(), loads_embedded_triangle_with_node_transform(), MAX_TRIANGLES, percent_decode(), RawPart, smooth_normals()
 
 ### Community 142 - "enttec_pro.rs"
-Cohesion: 0.09
-Nodes (14): ICON_PNG, texture(), window_icon(), END, FRAME, KEY_PREFIX, LABEL_SEND_DMX, message() (+6 more)
+Cohesion: 0.15
+Nodes (11): END, FRAME, KEY_PREFIX, LABEL_SEND_DMX, message(), message_layout(), MESSAGE_LEN, RETRY (+3 more)
 
 ### Community 143 - "Kind"
 Cohesion: 0.18
 Nodes (6): Kind, Added, Changed, Fixed, Other, Removed
 
 ### Community 144 - "window.rs"
-Cohesion: 0.06
-Nodes (28): channel_label(), combo(), hint(), LIST_H, MAP_EXT, palette_button(), pick_export(), pick_import() (+20 more)
+Cohesion: 0.12
+Nodes (23): color(), Mapper, channel_label(), combo(), hint(), LIST_H, MAP_EXT, MapFile (+15 more)
 
-### Community 145 - "paint_clip"
-Cohesion: 0.22
-Nodes (12): HeaderAction, Delete, Duplicate, ExpandAll, Insert, Toggle, paint_bands(), paint_beats() (+4 more)
+### Community 145 - "Clip"
+Cohesion: 0.13
+Nodes (13): paint_bands(), paint_beats(), paint_clip(), paint_segments(), paint_triggers(), track_header(), Clip, FadeCurve (+5 more)
 
 ### Community 146 - "Serialize"
-Cohesion: 0.09
-Nodes (14): APC_MK2_PALETTE, DeviceModel, .ALL, ApcMiniMk2, Generic, matching_output(), palette_lookup(), bx() (+6 more)
+Cohesion: 0.11
+Nodes (9): default_feedback(), APC_MK2_PALETTE, DeviceModel, .ALL, ApcMiniMk2, Generic, matching_output(), MidiDevice (+1 more)
 
 ### Community 147 - "send"
 Cohesion: 0.18
@@ -866,21 +879,25 @@ Nodes (11): Activity, open_pipe(), run(), send(), Status, Connected, Connecting,
 Cohesion: 0.12
 Nodes (14): Function, .ALL, Cells, Color, Focus, Fog, Gobo, Intensity (+6 more)
 
-### Community 149 - "model.rs"
-Cohesion: 0.10
-Nodes (6): B64, b64_decode(), b64_encode(), Model, ModelPart, part_roundtrip_through_json()
+### Community 149 - "Control"
+Cohesion: 0.08
+Nodes (27): channel_name(), describe(), describe_mapping(), is_value_control(), Overlay, range_name(), range_of(), t_deleted() (+19 more)
 
-### Community 150 - "MoveShape"
-Cohesion: 0.20
-Nodes (8): MoveShape, .ALL, Circle, Curve, Line, Points, Polygon, points_jump()
+### Community 150 - "FontId"
+Cohesion: 0.17
+Nodes (4): Doc<'a>, font_name(), FontId, caption()
+
+### Community 151 - "advanced.rs"
+Cohesion: 0.22
+Nodes (11): advanced(), banks_of(), pick_tile(), Picker, picker_window(), PickTarget, Jump, Protect (+3 more)
 
 ### Community 152 - "AudioPlayer"
 Cohesion: 0.13
 Nodes (8): AudioPlayer, fader_pickup_after_reset(), has_audio(), mute_and_fade(), WaveState, Failed, Loading, Ready
 
-### Community 153 - "IconButton"
-Cohesion: 0.14
-Nodes (4): ICON_FAMILY, ICON_FILL_FAMILY, IconButton, paint_alert()
+### Community 153 - "assist.rs"
+Cohesion: 0.12
+Nodes (14): apply_camera(), camera_json(), camera_views_and_values(), find_point(), quality(), quality_key(), VizView, Quality (+6 more)
 
 ### Community 154 - "updater.rs"
 Cohesion: 0.14
@@ -890,9 +907,9 @@ Nodes (12): release_notes(), run_updater(), Updater, UpdateState, Available, Che
 Cohesion: 0.33
 Nodes (11): failed_add_effect_leaves_scene_unchanged(), failed_super_scene_leaves_nothing(), full_workflow(), helpful_errors(), host(), import_scenes_from_a_file(), obs_action_clips(), ok() (+3 more)
 
-### Community 156 - "Discord"
-Cohesion: 0.27
-Nodes (4): Discord, long_text_is_cut(), shorten(), show_name_only_when_allowed()
+### Community 156 - "src/wheel.rs"
+Cohesion: 0.18
+Nodes (10): ChannelRange, finds_the_same_position_on_another_wheel(), matching_range(), MIN_RAINBOW, MIN_SWEEP, RangeUse, Slot, Sweep (+2 more)
 
 ### Community 157 - "streamdeck.rs"
 Cohesion: 0.17
@@ -902,25 +919,25 @@ Nodes (18): brightness_report(), changes(), feature(), Inputs, JPEG_QUALITY, key
 Cohesion: 0.19
 Nodes (6): Pending, Purpose, ImportScenes, OpenShow, SaveShowAs, SHOW_EXT
 
-### Community 160 - "instant"
-Cohesion: 0.25
-Nodes (7): DeckState, Empty, Ended, Fading, Paused, Playing, Ready
+### Community 160 - "builtin_fixture_types"
+Cohesion: 0.17
+Nodes (12): cv(), demo_is_valid(), demo_show(), empty_show(), ensure_builtin_types(), defaults_are_rendered(), dimmer_effects_dim_rgb_only_fixtures_lit_by_another_scene(), limits_cap_dimmer_and_position() (+4 more)
 
-### Community 161 - "outline.rs"
-Cohesion: 0.09
-Nodes (25): drag_row(), DragFixtures, DragObjects, FixtureSort, Address, Name, move_objects(), moving_into_rotated_group_keeps_world_place() (+17 more)
+### Community 161 - ".row"
+Cohesion: 0.22
+Nodes (14): DragObjects, Tree, TreeAction, Delete, Drop, Duplicate, GroupSelection, NewFolder (+6 more)
 
 ### Community 162 - "app/src/obs.rs"
 Cohesion: 0.06
 Nodes (41): digest(), hash_and_verify(), hash_password(), hex(), MASTER, unlocks(), verify(), auth_matches_obs_websocket_example() (+33 more)
 
-### Community 163 - "drag.rs"
-Cohesion: 0.46
-Nodes (3): drag_number(), endless_delta(), raw_available()
+### Community 163 - "wheels.rs"
+Cohesion: 0.16
+Nodes (13): range_title(), block(), color_of(), GAP, grid(), HEAD_H, release_menu(), SECTION_W (+5 more)
 
 ### Community 164 - "ev2.rs"
-Cohesion: 0.11
-Nodes (22): Missing, argb(), DEFAULT_TRUSS_LEN, Ev2Fixture, Ev2Import, import(), imports_geometry_and_fixtures(), node() (+14 more)
+Cohesion: 0.12
+Nodes (21): argb(), DEFAULT_TRUSS_LEN, Ev2Fixture, Ev2Import, import(), imports_geometry_and_fixtures(), node(), RECT_SIZE (+13 more)
 
 ### Community 165 - "Problem"
 Cohesion: 0.16
@@ -931,12 +948,12 @@ Cohesion: 0.19
 Nodes (7): bridge_forwards_to_server(), header(), http_roundtrip(), McpServer, origin_ok(), post(), serve()
 
 ### Community 167 - "mcp.rs"
-Cohesion: 0.24
-Nodes (13): Host, call_tool(), error(), handle(), handle_one(), host(), initialize(), initialize_and_list() (+5 more)
+Cohesion: 0.29
+Nodes (11): Host, call_tool(), error(), handle(), handle_one(), host(), initialize(), initialize_and_list() (+3 more)
 
-### Community 169 - "widgets/mod.rs"
-Cohesion: 0.24
-Nodes (3): DipSwitch, RangeSlider, XyPad
+### Community 169 - "wheels_tests.rs"
+Cohesion: 0.29
+Nodes (7): a_section_fader_stays_within_its_section(), a_tile_sets_the_wheel_and_unused_ranges_are_left_out(), alt_click_makes_a_touch_button_in_the_color(), Desk, different_types_get_their_own_buttons(), sections_with_the_same_name_are_numbered(), spot()
 
 ### Community 170 - "Snapshot"
 Cohesion: 0.29
@@ -946,53 +963,53 @@ Nodes (6): following_is_no_undo_step(), History, LIMIT, live_values_are_undoable
 Cohesion: 0.22
 Nodes (5): Pending, StreamDecks, Target, Key, Strip
 
-### Community 172 - "scene_card.rs"
-Cohesion: 0.33
-Nodes (4): clip(), SceneCard, SceneCardResponse, STRIP_W
+### Community 172 - "blocks.rs"
+Cohesion: 0.24
+Nodes (8): toggle(), choice(), mixed_row(), multi_block_props(), prepare_props(), selected_blocks(), set_all(), Shared
 
 ### Community 173 - "midi.rs"
-Cohesion: 0.11
-Nodes (11): MidiEvent, MidiHub, parse(), parses_note_and_cc(), Input, Key, Midi, MidiMessage (+3 more)
+Cohesion: 0.20
+Nodes (4): MidiEvent, MidiHub, parse(), parses_note_and_cc()
 
 ### Community 174 - "README.md"
 Cohesion: 0.22
 Nodes (7): Build from source, DMX interfaces, Documentation, Features, Install, License, Screenshots
 
 ### Community 176 - "tools.rs"
-Cohesion: 0.11
-Nodes (30): Prepare, any_obj(), apply_clip_fields(), apply_scene_fields(), boolean(), camera_schema(), clip_schema(), hex_color() (+22 more)
-
-### Community 177 - "stage_editor.rs"
 Cohesion: 0.10
-Nodes (16): CanvasMode, Edit, Select, StageCanvas, MenuPlace, Patch, Stage, StageEditor (+8 more)
+Nodes (34): any_obj(), apply_scene_fields(), base64(), boolean(), camera_schema(), channel_kind(), clip_schema(), collect_values() (+26 more)
+
+### Community 177 - "StageCanvas"
+Cohesion: 0.33
+Nodes (4): CanvasMode, Edit, Select, StageCanvas
 
 ### Community 179 - "ClipAction"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (17): ClipAction, ApplyGrid, Copy, Cut, Delete, Duplicate, EditScene, Grid (+9 more)
 
-### Community 180 - ".add"
-Cohesion: 0.28
-Nodes (5): hide_button(), mode_switch(), tool_separator(), toolbar(), grid_options()
+### Community 180 - "Mode"
+Cohesion: 0.18
+Nodes (8): Mode, Builder, Control, Setup, Sound, .TABS, Touch, Visualizer
 
-### Community 181 - "FadeState"
-Cohesion: 0.83
-Nodes (3): FadeState, In, Out
+### Community 181 - ".effects_tab"
+Cohesion: 0.22
+Nodes (4): effect_tiles(), FxFile, import_fx(), remove_effect()
 
-### Community 182 - "range_slider.rs"
+### Community 182 - ".subgroup_bar"
 Cohesion: 0.33
-Nodes (5): from_pct(), HANDLE, pct(), value_field(), VALUE_H
+Nodes (8): Open, SubAction, AddSelection, Delete, New, Rename, ReplaceWithSelection, SetName
 
 ### Community 183 - "scene_props.rs"
-Cohesion: 0.05
-Nodes (49): time_field(), time_field_compact(), advanced(), banks_of(), pick_tile(), Picker, picker_window(), PickTarget (+41 more)
+Cohesion: 0.11
+Nodes (27): apply_to_others(), BAR_H, bar_slider(), child(), fit_mapping(), FX_EXT, FxDialog, header() (+19 more)
 
-### Community 184 - "DialogKind"
-Cohesion: 0.33
-Nodes (6): DialogKind, ImportEv2, ImportModel, LoadTexture, LoadVenue, SaveVenue
+### Community 184 - "VizView"
+Cohesion: 0.09
+Nodes (17): DialogKind, ImportEv2, ImportModel, LoadTexture, LoadVenue, SaveVenue, Missing, Mode (+9 more)
 
 ### Community 185 - "app.rs"
-Cohesion: 0.13
-Nodes (12): block_input(), Changes, Installed, Update, edit_preview(), load_step(), LockDialog, OUTPUT_HZ (+4 more)
+Cohesion: 0.11
+Nodes (14): block_input(), Changes, Installed, Update, ControlViews, edit_preview(), load_step(), LockDialog (+6 more)
 
 ### Community 186 - "Keyboard and MIDI mapping"
 Cohesion: 0.29
@@ -1011,16 +1028,20 @@ Cohesion: 0.17
 Nodes (10): ColorPreset, .ALL, Burst, KnightRider, Perlin, Plasma, Rainbow, RandomFill (+2 more)
 
 ### Community 190 - "color_picker.rs"
-Cohesion: 0.09
-Nodes (14): bar_row(), color(), edit(), LABEL_W, LIST_W, RoomMap, TrackingView, all_cells() (+6 more)
+Cohesion: 0.17
+Nodes (9): color_swatches(), bar_row(), color(), edit(), LABEL_W, LIST_W, RoomMap, TrackingView (+1 more)
 
 ### Community 191 - "PlanShape"
 Cohesion: 0.20
 Nodes (8): PlanShape, .ALL, BarHorizontal, BarVertical, Effect, Matrix, Round, Square
 
+### Community 192 - "AudioGrid"
+Cohesion: 0.19
+Nodes (5): audio_segment(), AudioAnalysis, AudioGrid, AudioSegment, grid_helpers()
+
 ### Community 193 - "Transform"
-Cohesion: 0.22
-Nodes (8): order_coords(), Transform, .ALL, Center, HorizontalSymmetry, None, Reverse, VerticalSymmetry
+Cohesion: 0.25
+Nodes (7): Transform, .ALL, Center, HorizontalSymmetry, None, Reverse, VerticalSymmetry
 
 ### Community 194 - "SOUND tab"
 Cohesion: 0.33
@@ -1038,21 +1059,17 @@ Nodes (5): ANNOUNCEMENT_BODY, ANNOUNCEMENT_TITLE, PRERELEASE_FLAG, RELEASE_COMMI
 Cohesion: 0.29
 Nodes (6): Example: Rekordbox with TimecodeLink, OSC input, OSC output (feedback), OSC, tempo and timecode, Tempo, Timecode
 
-### Community 198 - ".end_frame"
+### Community 200 - "Mesh"
+Cohesion: 0.37
+Nodes (9): cone(), cube(), cylinder(), Mesh, meshes_are_valid(), plane(), truss(), tube() (+1 more)
+
+### Community 201 - "app/src/profiles.rs"
 Cohesion: 0.23
-Nodes (5): default_feedback(), is_value_control(), Mapper, Sent, MidiDevice
-
-### Community 200 - "FadeCurve"
-Cohesion: 0.22
-Nodes (6): FadeCurve, .ALL, FastSlow, Linear, SlowFast, Smooth
-
-### Community 201 - "stream_deck.rs"
-Cohesion: 0.11
-Nodes (17): Decks, DIAL_FINE, DIAL_STEP, first_page(), fitting(), go_to(), Held, held_for() (+9 more)
+Nodes (10): delete(), file(), load_all(), load_user(), save(), sort(), sort_user(), today() (+2 more)
 
 ### Community 202 - "Dialog<'a>"
-Cohesion: 0.13
-Nodes (5): Dialog<'a>, Kind, Cancel, Primary, Secondary
+Cohesion: 0.08
+Nodes (8): body(), Dialog<'a>, DialogResult, Kind, Cancel, Primary, Secondary, Segmented<'a, T>
 
 ### Community 203 - "Touch surface"
 Cohesion: 0.50
@@ -1062,9 +1079,9 @@ Nodes (4): Adding elements, Editing, Operating, Touch surface
 Cohesion: 0.50
 Nodes (3): Discord status, For developers, Requirements
 
-### Community 205 - "DmxFrame"
-Cohesion: 0.13
-Nodes (4): addresses_are_one_based(), DmxFrame, UNIVERSE_SIZE, Engine
+### Community 205 - "MoveShape"
+Cohesion: 0.20
+Nodes (7): MoveShape, .ALL, Circle, Curve, Line, Points, Polygon
 
 ### Community 206 - "build-local-artifacts"
 Cohesion: 0.22
@@ -1074,9 +1091,9 @@ Nodes (9): container, if, name, needs, runs-on, strategy, build-local-artifacts,
 Cohesion: 0.25
 Nodes (8): ButtonStyle, .ALL, Image, Led, Normal, Outline, Round, Switch
 
-### Community 208 - "palettes.rs"
-Cohesion: 0.57
-Nodes (6): builtin(), load_user(), named(), NamedPalette, path(), save_user()
+### Community 208 - "Fader"
+Cohesion: 0.14
+Nodes (9): Fader, FaderEvent, Changed, None, Release, ToggleFx, FaderRange, fader_ranges() (+1 more)
 
 ### Community 209 - "plain"
 Cohesion: 0.38
@@ -1086,9 +1103,9 @@ Nodes (8): cells(), Column, columns(), plain(), Style, Table, PatchRow, Doc
 Cohesion: 0.22
 Nodes (9): Devices, Dials, For developers, Good to know, Look of the keys, Pages, Setting up, Stream Deck (+1 more)
 
-### Community 211 - "Layer"
-Cohesion: 0.33
-Nodes (4): Layer, .ALL, Blend, Cover
+### Community 211 - "qlc-bundle.rs"
+Cohesion: 0.22
+Nodes (8): git(), main(), run(), dedupe_keys(), git(), main(), qxf_files(), run()
 
 ### Community 212 - "hid.rs"
 Cohesion: 0.43
@@ -1110,13 +1127,13 @@ Nodes (7): Fake, Cursor, dechunk(), error_for(), forward(), not_running_gives_er
 Cohesion: 0.29
 Nodes (7): UpdateBadge, Available, Busy, Error, Installed, InstallerStarted, None
 
-### Community 217 - "label_tokens"
-Cohesion: 0.32
-Nodes (5): label_with_glyphs(), label_tokens(), LabelPart, Icon, Text
+### Community 217 - "Discord"
+Cohesion: 0.27
+Nodes (4): Discord, long_text_is_cut(), shorten(), show_name_only_when_allowed()
 
-### Community 218 - "Quality"
-Cohesion: 0.25
-Nodes (6): Quality, .ALL, High, Low, Medium, Ultra
+### Community 218 - "TouchKind"
+Cohesion: 0.20
+Nodes (8): TouchKind, Button, Color, Fader, Knob, Label, Tracking, Xy
 
 ### Community 219 - "DeckInfo"
 Cohesion: 0.33
@@ -1134,45 +1151,61 @@ Nodes (4): Added, Changed, Fixed, v1.9.0 - 2026-12-21
 Cohesion: 0.40
 Nodes (5): Mounting, Half, Left, Swapped, Upright
 
-### Community 223 - "TexAction"
-Cohesion: 0.50
-Nodes (4): TexAction, Builtin, Load, Set
+### Community 223 - "props.rs"
+Cohesion: 0.12
+Nodes (19): renumber(), apply_texture(), TexAction, Builtin, Load, Set, aim_fixtures(), color_field() (+11 more)
 
 ### Community 224 - "show.rs"
-Cohesion: 0.10
-Nodes (29): address_map_marks_ranges(), aim_moving_head_respects_limits(), groups_follow_fixture_removal(), json_roundtrip(), LEGACY_UNIVERSES, id_type!, MAX_UNIVERSES, next_free_address_skips_used() (+21 more)
+Cohesion: 0.09
+Nodes (31): address_map_marks_ranges(), aim_moving_head_respects_limits(), duplicate_zone_copies_scenes_behind_original(), free_scenes_get_a_bank(), groups_follow_fixture_removal(), json_roundtrip(), LEGACY_UNIVERSES, id_type! (+23 more)
 
-### Community 225 - "Mode"
-Cohesion: 0.08
-Nodes (16): step_bank(), AppState, Focus, Bank, Effect, Scenes, Timeline, Mode (+8 more)
+### Community 225 - "AppState"
+Cohesion: 0.11
+Nodes (9): AppState, Focus, Bank, Effect, Scenes, Timeline, PatchForm, TimelineView (+1 more)
 
 ### Community 226 - "Protocol"
 Cohesion: 0.50
 Nodes (4): Protocol, Main, Mini, Original
 
+### Community 229 - "Serialize"
+Cohesion: 0.27
+Nodes (7): bx(), find_box(), mp4_duration_ms(), reads_mp4_length(), VideoOutput, Browser, Media
+
 ### Community 230 - "views/sound.rs"
-Cohesion: 0.11
-Nodes (23): AUDIO_EXT, audio_files(), BAR_H, clock(), crossfade_bar(), deck_color(), DECK_H, deck_name() (+15 more)
+Cohesion: 0.13
+Nodes (22): AUDIO_EXT, audio_files(), BAR_H, clock(), crossfade_bar(), deck_color(), DECK_H, deck_name() (+14 more)
 
 ### Community 231 - "look.rs"
-Cohesion: 0.20
-Nodes (19): K, color_wheel_gets_nearest_slot(), is_color(), Look, LookTarget, Channel, VirtualDimmer, position_in_degrees() (+11 more)
+Cohesion: 0.23
+Nodes (16): color_wheel_gets_nearest_slot(), is_color(), Look, LookTarget, Channel, VirtualDimmer, nearest_slot(), position_in_degrees() (+8 more)
 
 ### Community 232 - "announce"
 Cohesion: 0.25
 Nodes (9): env, if, needs, runs-on, env, env, BUILD_MANIFEST_NAME, GH_TOKEN (+1 more)
 
+### Community 233 - "src/tracking.rs"
+Cohesion: 0.24
+Nodes (5): all_cells(), DEFAULT_HEIGHT, half(), MIN_TOP_HEIGHT, white()
+
 ### Community 234 - "plan.rs"
 Cohesion: 0.27
 Nodes (7): clamp(), default_position(), grid(), grid_fits_inside(), MARGIN, row(), row_is_evenly_spread()
+
+### Community 235 - "drag.rs"
+Cohesion: 0.39
+Nodes (3): drag_number(), endless_delta(), raw_available()
 
 ### Community 236 - "release.ps1"
 Cohesion: 0.60
 Nodes (3): Fail(), Run(), Undo()
 
-### Community 237 - "OutlineTab"
-Cohesion: 0.67
-Nodes (3): OutlineTab, Fixtures, Objects
+### Community 237 - "Easing"
+Cohesion: 0.22
+Nodes (8): Easing, .ALL, Custom, EaseIn, EaseInOut, EaseOut, EaseOutIn, Linear
+
+### Community 239 - "DeckState"
+Cohesion: 0.25
+Nodes (7): DeckState, Empty, Ended, Fading, Paused, Playing, Ready
 
 ### Community 240 - "pointer"
 Cohesion: 0.67
@@ -1182,13 +1215,73 @@ Nodes (3): hovering(), os_cursor(), pointer()
 Cohesion: 0.12
 Nodes (18): CHUNK, DEFAULT_PORT, get(), header(), host_ok(), lock(), media_id(), mime() (+10 more)
 
+### Community 243 - "arc"
+Cohesion: 0.25
+Nodes (3): ICON_PNG, texture(), window_icon()
+
+### Community 244 - "label_tokens"
+Cohesion: 0.32
+Nodes (5): label_with_glyphs(), label_tokens(), LabelPart, Icon, Text
+
 ### Community 245 - "v1.7.0 - 2026-11-30"
 Cohesion: 0.50
 Nodes (4): Added, Changed, Fixed, v1.7.0 - 2026-11-30
 
+### Community 246 - "super"
+Cohesion: 0.32
+Nodes (4): on_switches(), roundtrip(), switch_value(), SWITCHES
+
+### Community 249 - "ChaserPreset"
+Cohesion: 0.25
+Nodes (7): ChaserPreset, .ALL, Fill, Inward, Outward, Random, Single
+
+### Community 250 - "Speed"
+Cohesion: 0.25
+Nodes (4): EaseScope, Cycle, Leg, Speed
+
+### Community 251 - "palettes.rs"
+Cohesion: 0.57
+Nodes (6): builtin(), load_user(), named(), NamedPalette, path(), save_user()
+
+### Community 252 - "GroupAction"
+Cohesion: 0.29
+Nodes (7): GroupAction, AddSelection, Delete, New, Rename, Select, SetName
+
+### Community 253 - "Effect"
+Cohesion: 0.36
+Nodes (8): apply_effect(), apply_effect_hold(), feature_levels(), luma(), to_rgb(), write_colors(), ch(), Effect
+
+### Community 254 - "Drag"
+Cohesion: 0.29
+Nodes (7): Drag, FadeIn, FadeOut, Lead, Left, Move, Right
+
+### Community 256 - "Kind"
+Cohesion: 0.29
+Nodes (7): Kind, Bar, Blinder, Fog, Laser, Moving, Par
+
 ### Community 257 - "with"
 Cohesion: 0.29
 Nodes (7): with, merge-multiple, name, path, pattern, persist-credentials, submodules
+
+### Community 258 - "block_props"
+Cohesion: 0.40
+Nodes (4): block_props(), chip(), name_pick(), obs_props()
+
+### Community 259 - "Arrange"
+Cohesion: 0.33
+Nodes (6): Arrange, AlignH, AlignV, Grid, Reset, Row
+
+### Community 260 - "SceneKind"
+Cohesion: 0.33
+Nodes (4): SceneKind, Fx, Static, Super
+
+### Community 261 - "Layer"
+Cohesion: 0.33
+Nodes (4): Layer, .ALL, Blend, Cover
+
+### Community 262 - "OflError"
+Cohesion: 0.40
+Nodes (4): OflError, Invalid, Json, Skip
 
 ### Community 272 - "measure.rs"
 Cohesion: 0.26
@@ -1199,28 +1292,28 @@ Cohesion: 0.14
 Nodes (12): DEFAULT_PORT, MemoryProfiles, ProfileStore, create_list_update_delete(), delete(), format(), get(), list() (+4 more)
 
 ### Community 348 - "views/touch.rs"
-Cohesion: 0.06
-Nodes (44): ControlViews, section_header(), pad_look_rows(), add_tile(), COLORS, display_label(), Drag, drag_in_field() (+36 more)
+Cohesion: 0.05
+Nodes (59): moved_out(), programmer_rail(), t(), presets(), audio_control(), missing_alert(), show(), window_buttons() (+51 more)
 
 ## Knowledge Gaps
-- **757 isolated node(s):** `Update`, `Loading`, `Loading`, `Failed`, `Added` (+752 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1925 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **18 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **761 isolated node(s):** `Update`, `Loading`, `Loading`, `Failed`, `Added` (+756 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1950 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **22 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Show` connect `Show` to `SoundPlayer`, `import.rs`, `stream_deck/look.rs`, `programmer.rs`, `motion.rs`, `props.rs`, `timeline/tests.rs`, `mapping/mod.rs`, `media.rs`, `replace_dialog.rs`, `ChannelRef`, `fx.rs`, `window.rs`, `measure.rs`, `Control`, `rig.rs`, `tests.rs`, `ofl/src/lib.rs`, `missing_audio.rs`, `autosave.rs`, `app/src/obs.rs`, `core/src/lib.rs`, `FixtureAction`, `scene_grid.rs`, `Snapshot`, `.end_frame`, `deck.rs`, `replace.rs`, `DmxCraftApp`, `tools.rs`, `stage_editor.rs`, `replace/tests.rs`, `remote/mod.rs`, `src/touch.rs`, `sync/mod.rs`, `scene_props.rs`, `app.rs`, `src/heads.rs`, `Venue`, `color_picker.rs`, `plan_replace`, `stage_canvas.rs`, `Show`, `feature.rs`, `viz/mod.rs`, `theme.rs`, `call`, `timecode.rs`, `scene_import.rs`, `OrbitCamera`, `ChannelRef`, `views/touch.rs`, `runtime.rs`, `ChannelKind`, `show.rs`, `Mode`, `layout.rs`, `patch_grid.rs`, `paint_item`, `stream_deck/tests.rs`, `Placement`, `show.rs`, `snap.rs`, `patch_export.rs`, `Object`?**
-  _High betweenness centrality (0.121) - this node is a cross-community bridge._
-- **Are the 248 inferred relationships involving `t()` (e.g. with `.apply_menu()` and `.autosave_tick()`) actually correct?**
-  _`t()` has 248 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `Engine` connect `ChannelRef` to `library_panel.rs`, `global.rs`, `programmer.rs`, `core/src/lib.rs`, `Ui`, `i18n/mod.rs`, `mapping/mod.rs`, `replace_dialog.rs`, `Theme`, `mcp/src/venue.rs`, `window.rs`, `mcp/src/profiles.rs`, `Control`, `advanced.rs`, `AudioPlayer`, `rig.rs`, `tests.rs`, `fx_ui.rs`, `builtin_fixture_types`, `app/src/obs.rs`, `wheels.rs`, `t`, `mcp.rs`, `FixtureAction`, `scene_grid.rs`, `Snapshot`, `.end_frame`, `wheels_tests.rs`, `Calibrate`, `replace.rs`, `DmxCraftApp`, `settings_window.rs`, `tools.rs`, `remote/mod.rs`, `.subgroup_bar`, `sync/mod.rs`, `scene_props.rs`, `app.rs`, `src/heads.rs`, `DmxOutput`, `stage.rs`, `color_picker.rs`, `Sync`, `control/timeline.rs`, `stream_deck.rs`, `.feedback`, `app/src/audio.rs`, `Show`, `ChannelRef`, `call`, `timecode.rs`, `scene_import.rs`, `Shuffle`, `text_field`, `engine.rs`, `views/touch.rs`, `runtime.rs`, `show.rs`, `AppState`, `audio_triggers.rs`, `egui`, `paint_item`, `stream_deck/tests.rs`, `ProfileBuilder`, `ProgrammerMode`, `feedback.rs`, `mcp.rs`?**
+  _High betweenness centrality (0.155) - this node is a cross-community bridge._
+- **Are the 253 inferred relationships involving `t()` (e.g. with `.apply_menu()` and `.autosave_tick()`) actually correct?**
+  _`t()` has 253 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `Update`, `Loading`, `Loading` to the rest of the system?**
-  _757 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _761 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `SoundPlayer` be split into smaller, more focused modules?**
-  _Cohesion score 0.1106612685560054 - nodes in this community are weakly interconnected._
-- **Why does `Engine` connect `ChannelRef` to `library_panel.rs`, `global.rs`, `programmer.rs`, `props.rs`, `timeline/tests.rs`, `mapping/mod.rs`, `media.rs`, `Theme`, `replace_dialog.rs`, `mcp/src/venue.rs`, `window.rs`, `mcp/src/profiles.rs`, `.marker_lane`, `AudioPlayer`, `rig.rs`, `tests.rs`, `app/src/obs.rs`, `core/src/lib.rs`, `t`, `mcp.rs`, `FixtureAction`, `scene_grid.rs`, `Snapshot`, `.end_frame`, `Calibrate`, `replace.rs`, `DmxCraftApp`, `t`, `tools.rs`, `remote/mod.rs`, `.add`, `FadeState`, `sync/mod.rs`, `scene_props.rs`, `app.rs`, `src/heads.rs`, `stage.rs`, `color_picker.rs`, `Sync`, `control/timeline.rs`, `.end_frame`, `app/src/audio.rs`, `stream_deck.rs`, `DmxFrame`, `call`, `timecode.rs`, `scene_import.rs`, `Shuffle`, `ChannelRef`, `views/touch.rs`, `runtime.rs`, `show.rs`, `audio_triggers.rs`, `paint_item`, `stream_deck/tests.rs`, `audio_trigger_ui.rs`, `Show`, `ProgrammerMode`, `feedback.rs`, `mcp.rs`, `crash.rs`?**
-  _High betweenness centrality (0.102) - this node is a cross-community bridge._
+  _Cohesion score 0.12380952380952381 - nodes in this community are weakly interconnected._
+- **Why does `Show` connect `Show` to `Kind`, `library_panel.rs`, `SoundPlayer`, `import.rs`, `stream_deck/render.rs`, `programmer.rs`, `core/src/lib.rs`, `MoveFx`, `fx.rs`, `replace_dialog.rs`, `mapping/mod.rs`, `media.rs`, `ChannelRef`, `window.rs`, `measure.rs`, `Control`, `Control`, `rig.rs`, `tests.rs`, `ofl/src/lib.rs`, `missing_audio.rs`, `autosave.rs`, `builtin_fixture_types`, `app/src/obs.rs`, `FixtureAction`, `scene_grid.rs`, `Snapshot`, `.end_frame`, `wheels_tests.rs`, `deck.rs`, `replace.rs`, `DmxCraftApp`, `tools.rs`, `StageCanvas`, `replace/tests.rs`, `remote/mod.rs`, `src/touch.rs`, `sync/mod.rs`, `scene_props.rs`, `app.rs`, `src/heads.rs`, `Venue`, `color_picker.rs`, `Timeline`, `plan_replace`, `stage_canvas.rs`, `feature.rs`, `motion.rs`, `viz/mod.rs`, `theme.rs`, `ChannelRef`, `call`, `timecode.rs`, `scene_import.rs`, `OrbitCamera`, `engine.rs`, `views/touch.rs`, `runtime.rs`, `ChannelKind`, `show.rs`, `AppState`, `layout.rs`, `egui`, `paint_item`, `stream_deck/tests.rs`, `src/tracking.rs`, `Placement`, `GroupMember`, `BankScope`, `snap.rs`, `patch_export.rs`, `Object`, `Scene`, `Effect`?**
+  _High betweenness centrality (0.097) - this node is a cross-community bridge._
 - **Should `library_panel.rs` be split into smaller, more focused modules?**
-  _Cohesion score 0.1028225806451613 - nodes in this community are weakly interconnected._
-- **Why does `t()` connect `t` to `library_panel.rs`, `discord.rs`, `Profile`, `programmer.rs`, `props.rs`, `i18n/mod.rs`, `media.rs`, `Theme`, `replace_dialog.rs`, `viz/library.rs`, `window.rs`, `paint_clip`, `measure.rs`, `changelog.rs`, `.marker_lane`, `Discord`, `fx_ui.rs`, `file_dialog.rs`, `missing_audio.rs`, `outline.rs`, `FixtureAction`, `scene_grid.rs`, `Calibrate`, `.end_frame`, `deck.rs`, `DmxCraftApp`, `t`, `stage_editor.rs`, `.add`, `scene_props.rs`, `app.rs`, `Venue`, `stage.rs`, `color_picker.rs`, `control/timeline.rs`, `fader.rs`, `titlebar.rs`, `viz/mod.rs`, `palettes.rs`, `plain`, `scene_import.rs`, `color_picker.rs`, `Quality`, `views/touch.rs`, `textures.rs`, `status.rs`, `layout.rs`, `patch_grid.rs`, `views/sound.rs`, `paint_item`, `audio_trigger_ui.rs`, `snap.rs`, `Designed`, `patch_export.rs`?**
-  _High betweenness centrality (0.099) - this node is a cross-community bridge._
+  _Cohesion score 0.12258064516129032 - nodes in this community are weakly interconnected._
+- **Why does `t()` connect `views/touch.rs` to `library_panel.rs`, `discord.rs`, `block_props`, `programmer.rs`, `Profile`, `Ui`, `i18n/mod.rs`, `replace_dialog.rs`, `media.rs`, `dialog.rs`, `Theme`, `viz/library.rs`, `window.rs`, `Clip`, `measure.rs`, `changelog.rs`, `Control`, `advanced.rs`, `assist.rs`, `fx_ui.rs`, `file_dialog.rs`, `missing_audio.rs`, `.row`, `wheels.rs`, `t`, `FixtureAction`, `scene_grid.rs`, `Calibrate`, `blocks.rs`, `deck.rs`, `DmxCraftApp`, `settings_window.rs`, `.effects_tab`, `.subgroup_bar`, `scene_props.rs`, `app.rs`, `Venue`, `stage.rs`, `color_picker.rs`, `control/timeline.rs`, `app/src/profiles.rs`, `titlebar.rs`, `Dialog<'a>`, `viz/mod.rs`, `Fader`, `plain`, `scene_import.rs`, `text_field`, `Discord`, `props.rs`, `textures.rs`, `AppState`, `status.rs`, `layout.rs`, `egui`, `views/sound.rs`, `paint_item`, `ProfileBuilder`, `snap.rs`, `Designed`, `patch_export.rs`, `palettes.rs`?**
+  _High betweenness centrality (0.083) - this node is a cross-community bridge._
