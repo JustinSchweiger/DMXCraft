@@ -170,6 +170,8 @@ fn time_field_ex(
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(cell).layout(
                 egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
             ));
+            // a taller minimum height would push the number down
+            child.spacing_mut().interact_size.y = cell.height();
             let r = child.add(
                 egui::TextEdit::singleline(&mut ty.text)
                     .id(edit_id)

@@ -136,7 +136,9 @@ the app state – only their input values.
   the same height (`INPUT_H`).
 * **Input fields** always via `widgets::text_field()` (text vertically
   centered, fixed height, background `BG`), never `TextEdit::singleline`
-  directly.
+  directly. Typing in the value of a slider or fader in its place:
+  `dialog::value_input` (cell `RAISED_HOVER`, number centered, no frame, like
+  the time field).
 * **Menus** (`widgets::menu`): main menu and **all** context menus only with
   `MenuItem` (icon column, text, shortcut muted on the right, arrow for
   submenus), `menu::item`, `menu::sub`, `menu::separator`, `menu::title`;

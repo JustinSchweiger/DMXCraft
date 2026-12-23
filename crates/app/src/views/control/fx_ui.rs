@@ -12,7 +12,7 @@ use eframe::egui::{self, pos2, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 
 use super::fx_color::{
     color_fx_ui, edit_colors, label_row, paint_strip, palette_editor, slider_row, toggle_row,
-    PaletteStore,
+    PaletteStore, ROW_H,
 };
 use crate::ui::theme;
 
@@ -388,7 +388,8 @@ fn mapping_ui(
             label_row(ui, t("Text"), |ui| {
                 ui.add_enabled(
                     enabled,
-                    egui::TextEdit::singleline(&mut m.text)
+                    crate::ui::widgets::text_field(&mut m.text)
+                        .min_size(egui::vec2(0.0, ROW_H))
                         .desired_width(ui.available_width() - 6.0),
                 );
             });

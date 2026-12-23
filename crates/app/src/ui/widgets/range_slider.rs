@@ -144,17 +144,7 @@ fn value_field(
     let edit_id = id.with("edit");
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing.filter(|_| enabled) {
-        let r = ui.put(
-            rect,
-            egui::TextEdit::singleline(&mut text)
-                .font(theme::caption())
-                .align(egui::Align2::CENTER_CENTER)
-                .margin(egui::Margin::symmetric(2, 1)),
-        );
-        if !r.has_focus() && !r.lost_focus() {
-            r.request_focus();
-            crate::ui::widgets::dialog::select_all(ui.ctx(), r.id, &text);
-        }
+        let r = crate::ui::widgets::dialog::value_input(ui, rect, &mut text, theme::accent());
         let (enter, esc) = ui.input(|i| {
             (
                 i.key_pressed(egui::Key::Enter),

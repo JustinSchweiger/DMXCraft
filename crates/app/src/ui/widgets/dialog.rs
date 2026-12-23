@@ -426,6 +426,39 @@ pub fn text_field<'t>(text: &'t mut dyn TextBuffer) -> egui::TextEdit<'t> {
         .background_color(theme::bg())
 }
 
+/// Typing in a small value in its place (sliders, faders), in the look of the
+/// time field: highlighted cell, number centered in `color`.
+pub fn value_input(
+    ui: &mut Ui,
+    cell: Rect,
+    text: &mut String,
+    color: egui::Color32,
+) -> egui::Response {
+    ui.painter()
+        .rect_filled(cell, theme::R_S, theme::raised_hover());
+    // own child: the text field must not move the layout around
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(cell)
+            .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+    );
+    // the usual minimum height is taller than the cell and would push the text down
+    child.spacing_mut().interact_size.y = cell.height();
+    let r = child.add(
+        egui::TextEdit::singleline(text)
+            .font(theme::caption())
+            .text_color(color)
+            .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
+            .align(Align2::CENTER_CENTER),
+    );
+    if !r.has_focus() && !r.lost_focus() {
+        r.request_focus();
+        select_all(ui.ctx(), r.id, text);
+    }
+    r
+}
+
 /// Form: label on the left, control on the right, rows aligned.
 pub fn form(ui: &mut Ui, id: &str, rows: impl FnOnce(&mut Form<'_>)) {
     egui::Grid::new(id)

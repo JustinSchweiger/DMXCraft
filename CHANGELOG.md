@@ -7,13 +7,14 @@ The release page and the update dialog in the app show these notes.
 ## Unreleased
 
 ### Added
-- Effects: click the value of a slider to type it in. For color and value mappings the angle of the zone on the stage is a setting too.
+- Effects: drag the value of a slider up or down to change it, or click it to type it in. For color and value mappings the angle of the zone on the stage is a setting too.
 - SUPER SCENE: with several blocks selected, the sidebar edits their settings together, such as blend or cover, fades, length and pre-position. Only what you change goes to all of them; settings that differ are marked as mixed.
 - Programmer: the Color and Gobo categories show a button for every color and gobo on the wheel of a moving head, next to the fader. Sections such as wheel rotation, gobo shake or rainbow get their own small fader that stays within its section. The buttons come from the value ranges of the fixture file.
 - Alt + click on such a button or small fader adds it to the touch surface, and both can be mapped to MIDI and keys. They then control exactly these fixtures, even if they are not selected.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed
+- Typing in the value of a fader or slider looks the same everywhere, with the number centered in its field.
 - Mapping effects: the zone on the stage also has handles on its sides, and dragging a side or corner leaves the opposite one where it is. Hold Ctrl to scale both sides at once as before.
 - SUPER SCENE: the sound of a video always comes on a new track right below the video. If DMXCraft cannot play the sound of a video, a message says so.
 - MOVE FX: a line no longer sits in a frame. Its points can be dragged over the whole pan and tilt range, and dragging the line moves it. With the Points shape the frame no longer limits the points either. Existing effects move as before.

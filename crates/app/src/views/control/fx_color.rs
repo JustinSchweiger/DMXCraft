@@ -520,7 +520,19 @@ pub(super) fn toggle_row(ui: &mut egui::Ui, label: &str, v: &mut bool, enabled: 
     });
 }
 
-/// Value of a slider: click to type it in (Enter applies, Esc cancels).
+/// Dragging a value: change per step and mouse travel per step in points.
+/// Whole numbers, tenths only where the range is small.
+fn drag_step(min: f32, max: f32, dec: usize) -> (f32, f32) {
+    let step = if max - min >= 50.0 {
+        1.0
+    } else {
+        10f32.powi(-(dec as i32))
+    };
+    (step, (300.0 * step / (max - min)).clamp(3.0, 8.0))
+}
+
+/// Value of a slider, like on the fader: dragging up/down changes it, a click
+/// types it in (Enter applies, Esc cancels).
 fn typed_value(
     ui: &mut egui::Ui,
     id: egui::Id,
@@ -528,22 +540,14 @@ fn typed_value(
     (min, max): (f32, f32),
     dec: usize,
     enabled: bool,
+    accent: Color32,
 ) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(VALUE_W, ROW_H), Sense::hover());
+    let cell = Rect::from_center_size(rect.center(), Vec2::new(VALUE_W, 20.0));
     let edit = id.with("typed");
     let typing: Option<String> = ui.data(|d| d.get_temp(edit));
     if let Some(mut text) = typing.filter(|_| enabled) {
-        let field = Rect::from_center_size(rect.center(), Vec2::new(VALUE_W, 20.0));
-        let r = ui.put(
-            field,
-            egui::TextEdit::singleline(&mut text)
-                .font(theme::caption())
-                .margin(egui::Margin::symmetric(2, 1)),
-        );
-        if !r.has_focus() && !r.lost_focus() {
-            r.request_focus();
-            crate::ui::widgets::dialog::select_all(ui.ctx(), r.id, &text);
-        }
+        let r = crate::ui::widgets::dialog::value_input(ui, cell, &mut text, accent);
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             ui.data_mut(|d| d.remove::<String>(edit));
         } else if r.lost_focus() {
@@ -556,23 +560,38 @@ fn typed_value(
         }
         return;
     }
-    let text = format!("{:.*}", dec, *v);
     let sense = if enabled {
-        Sense::click()
+        Sense::click_and_drag()
     } else {
         Sense::hover()
     };
     let r = ui.interact(rect, id.with("value"), sense);
-    if enabled && r.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
-        let back = Rect::from_center_size(rect.center(), Vec2::new(VALUE_W, 20.0))
-            .expand2(Vec2::new(3.0, 0.0));
+    if enabled && (r.hovered() || r.dragged()) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
         ui.painter()
-            .rect_filled(back, theme::R_S, theme::raised_hover());
+            .rect_filled(cell, theme::R_S, theme::raised_hover());
     }
+    let acc_id = id.with("value_drag");
+    if r.drag_started() {
+        ui.data_mut(|d| d.insert_temp(acc_id, 0.0f32));
+    }
+    let delta = crate::ui::widgets::drag::endless_delta(ui, &r);
+    if r.dragged() {
+        let (step, travel) = drag_step(min, max, dec);
+        let mut acc: f32 = ui.data(|d| d.get_temp(acc_id)).unwrap_or(0.0);
+        acc -= delta.y / travel;
+        let steps = acc.trunc();
+        if steps != 0.0 {
+            acc -= steps;
+            let k = 10f32.powi(dec as i32);
+            *v = (((*v + steps * step) * k).round() / k).clamp(min, max);
+        }
+        ui.data_mut(|d| d.insert_temp(acc_id, acc));
+    }
+    let text = format!("{:.*}", dec, *v);
     ui.painter().text(
-        pos2(rect.left(), rect.center().y),
-        egui::Align2::LEFT_CENTER,
+        cell.center(),
+        egui::Align2::CENTER_CENTER,
         &text,
         theme::caption(),
         if enabled {
@@ -607,7 +626,7 @@ pub(super) fn slider_row(
     accent: Color32,
 ) {
     label_row(ui, label, |ui| {
-        typed_value(ui, id, v, (min, max), dec, enabled);
+        typed_value(ui, id, v, (min, max), dec, enabled, accent);
         let w = (ui.available_width() - 6.0).max(40.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(w, ROW_H), Sense::hover());
         let sense = if enabled {
@@ -770,8 +789,8 @@ mod tests {
         assert_eq!(parse_value("1,25", -4.0, 4.0, 1), Some(1.3));
     }
 
-    /// Click the value, type `text`, press `key`.
-    fn type_value(text: &str, key: Key) -> f32 {
+    /// Shows the row and feeds it one list of events per frame.
+    fn row_after(frames: Vec<Vec<Event>>) -> f32 {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
         let mut v = 10.0f32;
@@ -791,28 +810,73 @@ mod tests {
             });
             out.textures_delta.clear();
         };
-        let pos = pos2(LABEL_W + 20.0, ROW_H * 0.5);
-        let button = |pressed| Event::PointerButton {
+        for events in frames {
+            frame(events);
+        }
+        v
+    }
+
+    /// Middle of the value.
+    fn value_pos() -> Pos2 {
+        pos2(LABEL_W + 20.0, ROW_H * 0.5)
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
             pos,
             button: PointerButton::Primary,
             pressed,
             modifiers: Modifiers::NONE,
-        };
-        frame(vec![Event::PointerMoved(pos)]);
-        frame(vec![button(true)]);
-        frame(vec![button(false)]);
-        frame(vec![]);
-        frame(vec![]);
-        frame(vec![Event::Text(text.into())]);
-        frame(vec![Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        }]);
-        frame(vec![]);
-        v
+        }
+    }
+
+    /// Click the value, type `text`, press `key`.
+    fn type_value(text: &str, key: Key) -> f32 {
+        let pos = value_pos();
+        row_after(vec![
+            vec![Event::PointerMoved(pos)],
+            vec![button(pos, true)],
+            vec![button(pos, false)],
+            vec![],
+            vec![],
+            vec![Event::Text(text.into())],
+            vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            vec![],
+        ])
+    }
+
+    /// Drag the value by `dy` points, then type a number without clicking.
+    fn drag_value(dy: f32) -> f32 {
+        let pos = value_pos();
+        let to = pos + Vec2::new(0.0, dy);
+        row_after(vec![
+            vec![Event::PointerMoved(pos)],
+            vec![button(pos, true)],
+            vec![Event::PointerMoved(pos + Vec2::new(0.0, dy * 0.5))],
+            vec![Event::PointerMoved(to)],
+            vec![button(to, false)],
+            vec![],
+            vec![Event::Text("222".into())],
+            vec![],
+        ])
+    }
+
+    #[test]
+    fn dragging_the_value_changes_it() {
+        // up = more, 3 points per degree; it does not open the input
+        assert_eq!(drag_value(-60.0), 30.0);
+        assert_eq!(drag_value(15.0), 5.0);
+        assert_eq!(drag_value(300.0), 0.0);
+        // tenths only in small ranges, few steps are further apart
+        assert_eq!(drag_step(0.0, 100.0, 1), (1.0, 3.0));
+        assert_eq!(drag_step(-4.0, 4.0, 1), (0.1, 3.75));
+        assert_eq!(drag_step(1.0, 8.0, 0), (1.0, 8.0));
     }
 
     #[test]
