@@ -6,6 +6,8 @@ The release page and the update dialog in the app show these notes.
 
 ## Unreleased
 
+## v1.10.0 - 2026-12-23
+
 ### Added
 - Touch and web remote: new color wheels are round, with the hue around and white in the middle. The switch Round in the settings of the element turns it into the color field from before; existing pages keep their color field.
 - Control: a new button next to live tracking switches the stage preview to the room. It shows the room from above with all fixtures at their place in the 3D view, with live colors and selection as usual. The button appears once a fixture is placed in 3D; the layout from Setup stays as it is.
