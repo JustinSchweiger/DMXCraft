@@ -7,6 +7,7 @@ The release page and the update dialog in the app show these notes.
 ## Unreleased
 
 ### Added
+- Control: a new button next to live tracking switches the stage preview to the room. It shows the room from above with all fixtures at their place in the 3D view, with live colors and selection as usual. The button appears once a fixture is placed in 3D; the layout from Setup stays as it is.
 - Effects: drag the value of a slider up or down to change it, or click it to type it in. For color and value mappings the angle of the zone on the stage is a setting too.
 - SUPER SCENE: with several blocks selected, the sidebar edits their settings together, such as blend or cover, fades, length and pre-position. Only what you change goes to all of them; settings that differ are marked as mixed.
 - Programmer: the Color and Gobo categories show a button for every color and gobo on the wheel of a moving head, next to the fader. Sections such as wheel rotation, gobo shake or rainbow get their own small fader that stays within its section. The buttons come from the value ranges of the fixture file.
@@ -21,6 +22,7 @@ The release page and the update dialog in the app show these notes.
 - Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
 
 ### Fixed
+- Live tracking: thin objects of the room no longer draw stray bands across the map.
 - The stage plan, the programmer and the other areas keep their size when the window was minimized.
 - SUPER SCENE: music in a slowed-down or sped-up scene plays cleanly and stays in sync. Before, it kept jumping and came from the wrong place in the song as soon as the speed was not 100 %.
 - SUPER SCENE: the sound of some videos, for example from WhatsApp, was missing because DMXCraft could not read the file. It is read now, also in shows that already contain such a video.

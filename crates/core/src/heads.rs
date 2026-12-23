@@ -471,6 +471,17 @@ impl Show {
         PLAN_CELL.min(PLAN_GRID_MAX / f32::from(n.max(1))) * self.plan_size(parent)
     }
 
+    /// Axes of the housing of a fixture (0 = x, 2 = z) that lie horizontally
+    /// and vertically in its stage plan symbol: the longer side first.
+    pub fn housing_axes(&self, id: FixtureId) -> (usize, usize) {
+        grid_axes(
+            self.fixture(id)
+                .and_then(|f| self.type_of(f))
+                .and_then(|t| t.physical)
+                .map_or([0.0; 3], |p| p.size_mm),
+        )
+    }
+
     /// Placement of a head in 3D space: its cell on the fixture (by the size
     /// of the fixture), turned with the fixture.
     pub(crate) fn head_placement3d(&self, head: &Fixture) -> Option<crate::venue::Placement> {

@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/app.rs": {
-    "mtime": 1798023656.9381502,
-    "seen": 1798023784.5387452,
-    "ast_hash": "98d04c0aae1c2b50c0d41315a91151e8",
+    "mtime": 1798038312.6390123,
+    "seen": 1798038637.1971579,
+    "ast_hash": "9339e9acb2b82b1e574a450116749bdf",
     "semantic_hash": ""
   },
   "crates/app/src/demo.rs": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/state.rs": {
-    "mtime": 1797851254.27265,
-    "seen": 1797851328.3783681,
-    "ast_hash": "2bce2729eec30e82cd51f817cf00256a",
+    "mtime": 1798038312.636973,
+    "seen": 1798038637.1976798,
+    "ast_hash": "d9837a9fc2e2868a840c48c85663ba09",
     "semantic_hash": ""
   },
   "crates/app/src/ui/mod.rs": {
@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/ui/widgets/stage_canvas.rs": {
-    "mtime": 1796854352.0506814,
-    "seen": 1796854423.012961,
-    "ast_hash": "eee7b444a0703d8c0588586cac2e8e38",
+    "mtime": 1798038365.676515,
+    "seen": 1798038637.1976798,
+    "ast_hash": "4f97e1a87ba6b4ee184e9424ab6ee2a4",
     "semantic_hash": ""
   },
   "crates/app/src/ui/widgets/swatch.rs": {
@@ -252,9 +252,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/views/control/mod.rs": {
-    "mtime": 1797975309.523436,
-    "seen": 1797975396.4861393,
-    "ast_hash": "efc0c7352eee3ac7990ae317f10d0010",
+    "mtime": 1798038314.7674503,
+    "seen": 1798038637.1976798,
+    "ast_hash": "443b5f7f09aecf5fed31b2b1a5faaab1",
     "semantic_hash": ""
   },
   "crates/app/src/views/control/programmer.rs": {
@@ -270,9 +270,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/views/control/stage.rs": {
-    "mtime": 1798023680.3707564,
-    "seen": 1798023784.539256,
-    "ast_hash": "f494b8097b94c4181611afb16411f2ee",
+    "mtime": 1798038314.9380455,
+    "seen": 1798038637.1976798,
+    "ast_hash": "e8e3d5683de8596055e280148c9b0965",
     "semantic_hash": ""
   },
   "crates/app/src/views/setup/mod.rs": {
@@ -282,9 +282,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/views/setup/stage_editor.rs": {
-    "mtime": 1794308056.6933415,
-    "seen": 1795295070.2282596,
-    "ast_hash": "b97d52098f45ddc94f4f9573fa154843",
+    "mtime": 1798038312.6328833,
+    "seen": 1798038637.1976798,
+    "ast_hash": "0d2791bf9264059fde2830e36062661d",
     "semantic_hash": ""
   },
   "crates/app/src/views/setup/zones.rs": {
@@ -306,9 +306,9 @@
     "semantic_hash": ""
   },
   "docs/UI-GUIDELINES.md": {
-    "mtime": 1798032761.0892804,
-    "seen": 1798032948.830679,
-    "ast_hash": "78645b29fe9c9c3746635171e94156d8",
+    "mtime": 1798038312.6415672,
+    "seen": 1798038637.1982021,
+    "ast_hash": "1d13210d351fc97242a1e1fdfb99137e",
     "semantic_hash": ""
   },
   "crates/app/src/ui/widgets/dip_switch.rs": {
@@ -318,9 +318,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/views/fixture_menu.rs": {
-    "mtime": 1796426578.7623365,
-    "seen": 1796428263.1865082,
-    "ast_hash": "427074c9698c7a6d66ed253999b06036",
+    "mtime": 1798038411.985645,
+    "seen": 1798038637.1976798,
+    "ast_hash": "9bbddcab30a6648de26ed3cb46fdc3e6",
     "semantic_hash": ""
   },
   "crates/core/src/dip.rs": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/settings.rs": {
-    "mtime": 1797847717.4853,
-    "seen": 1797848740.0312746,
-    "ast_hash": "4d50bedc3f3617d6e18b91230400231b",
+    "mtime": 1798038312.637981,
+    "seen": 1798038637.1976798,
+    "ast_hash": "59c978cac0abf9c25adae51f5b55b158",
     "semantic_hash": ""
   },
   "crates/app/src/titlebar.rs": {
@@ -648,9 +648,9 @@
     "semantic_hash": ""
   },
   "docs/VISUALIZER.md": {
-    "mtime": 1797933335.6768498,
-    "seen": 1797933500.0995307,
-    "ast_hash": "52c748f1b376a5b2eb7d054fb865907f",
+    "mtime": 1798038312.6420836,
+    "seen": 1798038637.1982021,
+    "ast_hash": "0f0715905e93154e89e38b8ba094b04d",
     "semantic_hash": ""
   },
   "crates/app/src/profiles.rs": {
@@ -894,9 +894,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/i18n/de.rs": {
-    "mtime": 1798023680.372801,
-    "seen": 1798023784.5387452,
-    "ast_hash": "a78d43e04af59d2d680c69026b1d6995",
+    "mtime": 1798038312.6400535,
+    "seen": 1798038637.1976798,
+    "ast_hash": "348ca66c3408c1fd10ffc6ce0aa8caf3",
     "semantic_hash": ""
   },
   "scripts/dev.ps1": {
@@ -1038,9 +1038,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/views/control/tracking.rs": {
-    "mtime": 1797933372.6241453,
-    "seen": 1797933500.0995307,
-    "ast_hash": "edeb9590dfb0c375ee86998cb884feeb",
+    "mtime": 1798038682.3363585,
+    "seen": 1798038747.7319393,
+    "ast_hash": "2e10b35dcaf8c2b6cd0f673211773e72",
     "semantic_hash": ""
   },
   "crates/core/src/tracking.rs": {
@@ -1386,9 +1386,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798036176.745431,
-    "seen": 1798036217.6959627,
-    "ast_hash": "fc74516d1b82426cc47c10840161beca",
+    "mtime": 1798038682.336878,
+    "seen": 1798038747.7319393,
+    "ast_hash": "b2b9c04eacb70c515993a2cfce5c2059",
     "semantic_hash": ""
   },
   "crates/app/src/views/profile_builder/heads.rs": {
@@ -1398,9 +1398,9 @@
     "semantic_hash": ""
   },
   "crates/core/src/heads.rs": {
-    "mtime": 1796852943.924516,
-    "seen": 1796853210.2545996,
-    "ast_hash": "8deda68adddeaed10d780f8a656e0d39",
+    "mtime": 1798038312.6026647,
+    "seen": 1798038637.1982021,
+    "ast_hash": "aa6988e57638b0ad1fd55673249d5c19",
     "semantic_hash": ""
   },
   "crates/app/src/sync/feedback.rs": {
@@ -1539,6 +1539,18 @@
     "mtime": 1798023792.9570203,
     "seen": 1798023848.6310394,
     "ast_hash": "e2cc5d965e963f986a91dddc538ee358",
+    "semantic_hash": ""
+  },
+  "crates/app/src/views/control/room_plan.rs": {
+    "mtime": 1798038574.1737435,
+    "seen": 1798038637.1976798,
+    "ast_hash": "a2aef6dfb347e33fa84662a1d8f41d16",
+    "semantic_hash": ""
+  },
+  "crates/app/src/views/control/room_plan_tests.rs": {
+    "mtime": 1798038722.0866096,
+    "seen": 1798038747.7319393,
+    "ast_hash": "cbf55ae8e5f527fc0a9d3ba63320484a",
     "semantic_hash": ""
   }
 }

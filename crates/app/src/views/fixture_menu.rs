@@ -27,6 +27,8 @@ pub const SIZES: [(&str, f32); 5] = [
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MenuPlace {
     Stage,
+    /// Stage preview that shows the fixtures at their place in the room.
+    Room,
     StageEditor,
     Patch,
 }
@@ -174,6 +176,9 @@ pub fn menu(
                 );
             }
         });
+    }
+    // size and rotation belong to the stage plan
+    if !matches!(place, MenuPlace::Patch | MenuPlace::Room) {
         let current_size = (n == 1)
             .then(|| selected.iter().next().map(|id| show.plan_size(*id)))
             .flatten();
@@ -265,7 +270,7 @@ pub fn menu(
         );
     }
 
-    if place != MenuPlace::Stage {
+    if !matches!(place, MenuPlace::Stage | MenuPlace::Room) {
         let k = |c: &str| crate::titlebar::keys::clip(c);
         let (kx, kc, kv, kd) = (k("X"), k("C"), k("V"), k("D"));
         menu::separator(ui);
@@ -303,7 +308,7 @@ pub fn menu(
         );
     }
     menu::separator(ui);
-    if place == MenuPlace::Stage {
+    if matches!(place, MenuPlace::Stage | MenuPlace::Room) {
         act(
             ui,
             MenuItem::new(t("Edit in setup"))
@@ -325,7 +330,7 @@ pub fn menu(
             FixtureAction::Rename,
         );
     }
-    if place != MenuPlace::Stage {
+    if !matches!(place, MenuPlace::Stage | MenuPlace::Room) {
         act(
             ui,
             MenuItem::new(t("Delete"))

@@ -195,6 +195,7 @@ impl DmxCraftApp {
         state.props_hidden = settings.hide_scene_props;
         state.programmer_hidden = settings.hide_programmer;
         state.subgroups_hidden = settings.hide_subgroups;
+        state.stage_room = settings.stage_room;
         if settings.start_touch {
             state.mode = Mode::Touch;
         }
@@ -1667,19 +1668,22 @@ impl eframe::App for DmxCraftApp {
         self.viz.flush(rs.as_ref());
         self.decks.flush(&ctx, rs.as_ref());
         self.state.viewport_busy = false;
-        // remember hidden panels
+        // remember hidden panels and the layout of the stage preview
         if (
             self.state.props_hidden,
             self.state.programmer_hidden,
             self.state.subgroups_hidden,
+            self.state.stage_room,
         ) != (
             self.settings.hide_scene_props,
             self.settings.hide_programmer,
             self.settings.hide_subgroups,
+            self.settings.stage_room,
         ) {
             self.settings.hide_scene_props = self.state.props_hidden;
             self.settings.hide_programmer = self.state.programmer_hidden;
             self.settings.hide_subgroups = self.state.subgroups_hidden;
+            self.settings.stage_room = self.state.stage_room;
             self.save_settings();
         }
         // Requests of the AI assistant to the visualizer (camera, image)

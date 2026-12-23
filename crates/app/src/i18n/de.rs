@@ -792,6 +792,8 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("Zoom from the target instead of the scenes", "Zoom vom Ziel statt aus den Szenen"),
     ("Live tracking: moving heads follow points", "Live-Verfolgung: Moving Heads folgen Punkten"),
     ("Live tracking", "Live-Verfolgung"),
+    ("Room: fixtures at their place in the 3D view", "Raum: Geräte an ihrem Platz in der 3D-Ansicht"),
+    ("The zone of a mapping belongs to the stage plan, so it is shown while the effect is selected", "Die Zone eines Mappings gehört zum Bühnenplan, deshalb wird er angezeigt, solange der Effekt ausgewählt ist"),
     ("Use selected fixtures", "Ausgewählte Geräte verwenden"),
     ("Select its fixtures", "Seine Geräte auswählen"),
     ("Follow", "Folgen"),

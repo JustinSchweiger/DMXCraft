@@ -22,7 +22,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec
 
 use crate::ui::theme;
 
-const BOX: f32 = 28.0;
+pub const BOX: f32 = 28.0;
 /// Length of a plan unit in points at 100 % zoom.
 pub const WORLD: f32 = 720.0;
 /// Zoom range.
@@ -78,7 +78,7 @@ impl StageInteraction {
 }
 
 /// Drawing below the fixtures.
-pub type Underlay = dyn Fn(&egui::Painter, Camera);
+pub type Underlay<'a> = dyn Fn(&egui::Painter, Camera) + 'a;
 
 /// Camera for one frame: stage (normalized) ↔ screen.
 #[derive(Clone, Copy)]
@@ -151,9 +151,21 @@ pub struct StageCanvas<'a> {
     /// Selection order: selected fixtures carry their number.
     pub order: &'a [FixtureId],
     /// Draw below the fixtures (e.g. the image of a mapping).
-    pub underlay: Option<&'a Underlay>,
+    pub underlay: Option<&'a Underlay<'a>>,
     /// Live values: affected fixtures get a corner in the live color.
     pub live: Option<&'a dmxcraft_core::fasthash::FastMap<dmxcraft_core::ChannelRef, u8>>,
+    /// Fixtures at other places than in the stage plan (only to select).
+    pub places: Option<&'a Places>,
+}
+
+/// Fixtures drawn somewhere else than in the stage plan, e.g. at their place
+/// in the 3D room.
+pub struct Places {
+    /// Box on the screen and rotation (degrees, clockwise) of each fixture
+    /// and head.
+    pub at: std::collections::HashMap<FixtureId, (Rect, f32)>,
+    /// Room directions on the screen (like [`Show::plan_axes`]).
+    pub axes: [[f32; 2]; 2],
 }
 
 /// Position of a fixture (saved or default by patch order).
@@ -162,6 +174,13 @@ pub fn fixture_pos(show: &Show, id: FixtureId) -> [f32; 2] {
 }
 
 impl StageCanvas<'_> {
+    fn rotation(&self, id: FixtureId) -> f32 {
+        match self.places.and_then(|p| p.at.get(&id)) {
+            Some((_, deg)) => *deg,
+            None => self.show.plan_rotation(id),
+        }
+    }
+
     /// Draws the plan and processes input. Changes the selection directly;
     /// returns position changes (the show is only borrowed here).
     pub fn show(
@@ -241,15 +260,15 @@ impl StageCanvas<'_> {
             .show
             .all_fixtures()
             .map(|f| {
-                (
-                    f.id,
-                    fixture_rect(
-                        self.show,
-                        f.id,
-                        to_screen(fixture_pos(self.show, f.id)),
-                        zoom,
-                    ),
-                )
+                let placed = self.places.and_then(|p| p.at.get(&f.id));
+                let r = placed.map_or_else(
+                    || {
+                        let c = to_screen(fixture_pos(self.show, f.id));
+                        fixture_rect(self.show, f.id, c, zoom)
+                    },
+                    |(r, _)| *r,
+                );
+                (f.id, r)
             })
             .collect();
         let boxes: Vec<(FixtureId, Rect)> = all_boxes
@@ -264,7 +283,7 @@ impl StageCanvas<'_> {
                 .rev()
                 .find(|(id, b)| {
                     let c = b.center();
-                    let (sin, cos) = (-self.show.plan_rotation(*id)).to_radians().sin_cos();
+                    let (sin, cos) = (-self.rotation(*id)).to_radians().sin_cos();
                     let d = p - c;
                     let local = c + Vec2::new(d.x * cos - d.y * sin, d.x * sin + d.y * cos);
                     b.expand(3.0).contains(local)
@@ -321,7 +340,7 @@ impl StageCanvas<'_> {
                     .iter()
                     .filter(|(id, b)| {
                         !self.show.heads_of(*id).is_empty()
-                            && turned(*b, self.show.plan_rotation(*id))
+                            && turned(*b, self.rotation(*id))
                                 .iter()
                                 .all(|c| l.contains(*c))
                     })
@@ -332,11 +351,10 @@ impl StageCanvas<'_> {
                         .iter()
                         .filter(|(id, b)| match self.show.parent_of(*id) {
                             Some(parent) => {
-                                !whole.contains(&parent)
-                                    && touches(l, *b, self.show.plan_rotation(*id))
+                                !whole.contains(&parent) && touches(l, *b, self.rotation(*id))
                             }
                             None if !heads_hit || self.show.heads_of(*id).is_empty() => {
-                                touches(l, *b, self.show.plan_rotation(*id))
+                                touches(l, *b, self.rotation(*id))
                             }
                             None => whole.contains(id),
                         })
@@ -432,7 +450,7 @@ impl StageCanvas<'_> {
                     &painter,
                     PlanShape::Square,
                     b,
-                    self.show.plan_rotation(*id),
+                    self.rotation(*id),
                     &[(Color32::BLACK, 0.0)],
                     sel,
                     Some(*id) == hovered,
@@ -453,7 +471,7 @@ impl StageCanvas<'_> {
                 &painter,
                 self.show.plan_shape(*id),
                 b,
-                self.show.plan_rotation(*id),
+                self.rotation(*id),
                 &colors,
                 sel,
                 Some(*id) == hovered,
@@ -462,15 +480,13 @@ impl StageCanvas<'_> {
                 .live
                 .is_some_and(|l| l.keys().any(|c| c.fixture == *id))
             {
-                paint_live_corner(
-                    &painter,
-                    self.show.plan_shape(*id),
-                    b,
-                    self.show.plan_rotation(*id),
-                );
+                paint_live_corner(&painter, self.show.plan_shape(*id), b, self.rotation(*id));
             }
             let time = ui.input(|i| i.time);
-            if paint_effects(&painter, self.show, *id, self.frame, b, time) {
+            let axes = self
+                .places
+                .map_or_else(|| self.show.plan_axes(), |p| p.axes);
+            if paint_effects(&painter, self.show, *id, self.frame, b, axes, time) {
                 ui.ctx().request_repaint();
             }
             // Number in the selection order
@@ -819,6 +835,7 @@ pub fn paint_effects(
     id: FixtureId,
     frame: &DmxFrame,
     r: Rect,
+    axes: [[f32; 2]; 2],
     time: f64,
 ) -> bool {
     let Some(f) = show.fixture(id) else {
@@ -919,7 +936,7 @@ pub fn paint_effects(
             phys.tilt_range,
         );
         // room direction as seen in the plan; length = horizontal part
-        let m = show.plan_axes();
+        let m = axes;
         let flat = Vec2::new(
             m[0][0] * d[0] + m[0][1] * d[2],
             m[1][0] * d[0] + m[1][1] * d[2],

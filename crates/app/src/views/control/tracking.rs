@@ -487,6 +487,23 @@ impl TrackingView {
     }
 }
 
+/// Outline that is only a line on the screen (a surface seen from its edge):
+/// its two ends. As a polygon its corners would shoot out into long spikes.
+fn edge_on(pts: &[Pos2]) -> Option<[Pos2; 2]> {
+    let mut ends = [*pts.first()?; 2];
+    for a in pts {
+        for b in pts {
+            if a.distance(*b) > ends[0].distance(ends[1]) {
+                ends = [*a, *b];
+            }
+        }
+    }
+    let n = (ends[1] - ends[0]).normalized().rot90();
+    pts.iter()
+        .all(|q| (*q - ends[0]).dot(n).abs() < 0.75)
+        .then_some(ends)
+}
+
 /// The room from above, fitted into a rectangle (shared by the tracking view
 /// and the touch surface).
 pub struct RoomMap {
@@ -500,6 +517,30 @@ pub struct RoomMap {
 impl RoomMap {
     pub fn new(show: &dmxcraft_core::Show, area: Rect) -> Self {
         let (xr, zr) = show.tracking_area();
+        Self::fitted(xr, zr, area)
+    }
+
+    /// Like [`Self::new`], but large enough for fixtures placed outside the
+    /// room.
+    pub fn with_fixtures(show: &dmxcraft_core::Show, area: Rect) -> Self {
+        let (mut xr, mut zr) = show.tracking_area();
+        // half a fixture beyond its middle
+        const EDGE: f32 = 0.5;
+        for p in show.fixtures.iter().filter_map(|f| f.place3d) {
+            let [x, _, z] = p.position;
+            for (r, v) in [(&mut xr, x), (&mut zr, z)] {
+                if v < r[0] {
+                    r[0] = v - EDGE;
+                }
+                if v > r[1] {
+                    r[1] = v + EDGE;
+                }
+            }
+        }
+        Self::fitted(xr, zr, area)
+    }
+
+    fn fitted(xr: [f32; 2], zr: [f32; 2], area: Rect) -> Self {
         let (w, d) = ((xr[1] - xr[0]).max(0.1), (zr[1] - zr[0]).max(0.1));
         // Long side of the room along the long side of the area: turned by
         // 90° (stage side to the right) when that gives a larger plan
@@ -535,6 +576,21 @@ impl RoomMap {
                 room.left() + (x - self.xr[0]) * s,
                 room.top() + (z - self.zr[0]) * s,
             )
+        }
+    }
+
+    /// Points per meter.
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// Room directions on the screen: `[m[0][0]·x + m[0][1]·z, m[1][0]·x +
+    /// m[1][1]·z]`.
+    pub fn axes(&self) -> [[f32; 2]; 2] {
+        if self.turn {
+            [[0.0, 1.0], [-1.0, 0.0]]
+        } else {
+            [[1.0, 0.0], [0.0, 1.0]]
         }
     }
 
@@ -581,8 +637,15 @@ impl RoomMap {
         current: Option<u32>,
         labels: bool,
     ) {
-        let room = self.room;
+        self.paint_venue(p, show);
+        self.paint_targets(p, show, current, labels);
+    }
+
+    /// The room with its objects.
+    pub fn paint_venue(&self, p: &egui::Painter, show: &dmxcraft_core::Show) {
+        let (xr, zr) = show.tracking_area();
         let to_screen = |x: f32, z: f32| self.to_screen(x, z);
+        let room = Rect::from_two_pos(to_screen(xr[0], zr[0]), to_screen(xr[1], zr[1]));
         p.rect_filled(room, theme::R_S, theme::bg());
         // venue from above: low objects darker, high ones lighter; ceilings
         // and anything above the heads are left out
@@ -597,6 +660,10 @@ impl RoomMap {
         shapes.sort_by(|a, b| a.top.total_cmp(&b.top));
         for s in &shapes {
             let pts: Vec<Pos2> = s.outline.iter().map(|q| to_screen(q[0], q[1])).collect();
+            if let Some(line) = edge_on(&pts) {
+                p.line_segment(line, Stroke::new(1.0, theme::border()));
+                continue;
+            }
             if s.truss {
                 p.add(egui::Shape::closed_line(
                     pts,
@@ -618,7 +685,17 @@ impl RoomMap {
             Stroke::new(1.0, theme::border()),
             egui::StrokeKind::Inside,
         );
+    }
 
+    /// Beams, moving heads and targets.
+    fn paint_targets(
+        &self,
+        p: &egui::Painter,
+        show: &dmxcraft_core::Show,
+        current: Option<u32>,
+        labels: bool,
+    ) {
+        let to_screen = |x: f32, z: f32| self.to_screen(x, z);
         // beams of following heads
         for tr in show.trackers.iter().filter(|t| t.active) {
             let col = color(show, tr.id);
@@ -701,5 +778,30 @@ impl RoomMap {
                 col,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn surfaces_seen_from_the_edge_are_lines() {
+        let wall = [
+            pos2(10.0, 5.0),
+            pos2(200.0, 5.0),
+            pos2(200.0, 5.2),
+            pos2(10.0, 5.2),
+        ];
+        let [a, b] = edge_on(&wall).unwrap();
+        assert!((a.distance(b) - 190.0).abs() < 0.1);
+        let table = [
+            pos2(10.0, 5.0),
+            pos2(20.0, 5.0),
+            pos2(20.0, 9.0),
+            pos2(10.0, 9.0),
+        ];
+        assert!(edge_on(&table).is_none());
+        assert!(edge_on(&[pos2(1.0, 1.0); 4]).is_some(), "a point");
     }
 }

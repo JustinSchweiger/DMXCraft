@@ -151,6 +151,7 @@ impl View for StageEditorView {
                     order: &[],
                     underlay: None,
                     live: None,
+                    places: None,
                 }
                 .show(
                     ui,

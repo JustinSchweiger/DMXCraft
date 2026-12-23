@@ -202,7 +202,10 @@ the app state – only their input values.
   high-contrast; the current time on the left in the object color, the total
   time on the right in the text color.
 * Stage plan: fixtures without light are black (like a closed dimmer), strobe
-  blinks, every fixture shape is distinguishable.
+  blinks, every fixture shape is distinguishable. The room button in CONTROL
+  shows the same fixtures at their 3D places (`room_plan.rs`): only to select,
+  never to arrange; views that replace the plan sit together at the right end
+  of the group bar.
 * Window and area sizes are saved (eframe persistence).
 
 ## 6. Text & icons

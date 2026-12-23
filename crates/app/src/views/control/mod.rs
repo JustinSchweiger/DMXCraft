@@ -4,6 +4,7 @@ pub mod audio_trigger_ui;
 pub mod fx_color;
 pub mod fx_ui;
 pub mod programmer;
+mod room_plan;
 pub mod scene_grid;
 pub mod scene_groups;
 pub mod scene_props;

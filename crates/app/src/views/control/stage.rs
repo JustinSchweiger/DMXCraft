@@ -10,6 +10,9 @@
 //! (“All” included): a click selects them like a pill, double-click renames,
 //! **+** saves the selection as a new subgroup. It shows in EDIT and BLIND
 //! (in LIVE only with the setting) and can be collapsed to a narrow rail.
+//!
+//! The room button (once a fixture is placed in 3D) shows the fixtures at
+//! their place in the room instead of the stage plan (`room_plan.rs`).
 
 use crate::i18n::t;
 use std::collections::BTreeSet;
@@ -75,13 +78,15 @@ enum SubAction {
 impl View for StageView {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut ViewCtx<'_>) {
         let mut actions = Vec::new();
-        // Group bar on the left, the FX and tracking buttons on the right
-        // (tracking outermost)
+        // Group bar on the left, the FX, room and tracking buttons on the
+        // right (tracking outermost)
         let full = ui.available_rect_before_wrap();
-        const FX_W: f32 = 76.0;
+        const STEP: f32 = 28.0 + theme::SP_S;
+        let has_room = super::room_plan::available(cx.engine.show());
+        let buttons_w = if has_room { 3.0 * STEP } else { 2.0 * STEP } + theme::SP_XS;
         let mut bar = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(full.with_max_x(full.right() - FX_W - theme::SP_S))
+                .max_rect(full.with_max_x(full.right() - buttons_w - theme::SP_S))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         self.group_bar(&mut bar, cx.engine, cx.state, &mut actions);
@@ -90,7 +95,11 @@ impl View for StageView {
             egui::pos2(full.right() - 28.0, full.top()),
             Vec2::new(28.0, 28.0),
         );
-        let fx_rect = track_rect.translate(Vec2::new(-28.0 - theme::SP_S, 0.0));
+        let mut fx_rect = track_rect.translate(Vec2::new(-STEP, 0.0));
+        if has_room {
+            self.room_button(ui, fx_rect, cx);
+            fx_rect = fx_rect.translate(Vec2::new(-STEP, 0.0));
+        }
         fx_button(ui, fx_rect, cx.engine, cx.state);
         let following = cx.engine.show().trackers.iter().any(|t| t.active);
         let r = ui
@@ -154,6 +163,27 @@ impl View for StageView {
 }
 
 impl StageView {
+    /// Switches between the stage plan and the room. From LIVE TRACKING it
+    /// always leads to the room.
+    fn room_button(&mut self, ui: &mut egui::Ui, rect: egui::Rect, cx: &mut ViewCtx<'_>) {
+        let on = cx.state.stage_room && !self.tracking;
+        let r = ui.place(rect, IconButton::new(Icon::Cube).size(28.0).active(on));
+        let r = if on && mapping_target(cx.engine, cx.state).is_some() {
+            r.on_hover_text(t(
+                "The zone of a mapping belongs to the stage plan, so it is shown while the effect is selected",
+            ))
+        } else {
+            r.on_hover_text(t("Room: fixtures at their place in the 3D view"))
+        };
+        let mapped = crate::mapping::button(ui, &r, "stage/room", on, || {
+            (t("Stage").to_string(), t("Room").to_string())
+        });
+        if r.clicked() || mapped {
+            cx.state.stage_room = !on;
+            self.tracking = false;
+        }
+    }
+
     /// The stage plan with the fixtures (select, menus, mapping handles).
     fn plan(&mut self, ui: &mut egui::Ui, cx: &mut ViewCtx<'_>) {
         let show = cx.engine.show();
@@ -163,12 +193,17 @@ impl StageView {
         let cycles = mapping
             .as_ref()
             .map_or(0.0, |(sc, _, _)| cx.engine.fx_cycles(*sc));
-        let underlay = mapping.as_ref().map(|(_, _, m)| {
-            let m = m.clone();
-            move |p: &egui::Painter, cam: crate::ui::widgets::stage_canvas::Camera| {
-                paint_mapping(p, cam, &m, cycles);
+        // the zone of a mapping lies in the stage plan
+        let room = (cx.state.stage_room && mapping.is_none() && super::room_plan::available(show))
+            .then(|| super::room_plan::RoomPlan::new(show, ui.available_rect_before_wrap()));
+        let underlay = |p: &egui::Painter, cam: crate::ui::widgets::stage_canvas::Camera| {
+            if let Some((_, _, m)) = &mapping {
+                paint_mapping(p, cam, m, cycles);
             }
-        });
+            if let Some(room) = &room {
+                room.map.paint_venue(p, show);
+            }
+        };
         let canvas = StageCanvas {
             show,
             frame: cx.frame,
@@ -177,10 +212,9 @@ impl StageView {
             show_grid: false,
             auto_fit: true,
             order: &order,
-            underlay: underlay
-                .as_ref()
-                .map(|f| f as &dyn Fn(&egui::Painter, crate::ui::widgets::stage_canvas::Camera)),
+            underlay: Some(&underlay),
             live: Some(cx.engine.live()),
+            places: room.as_ref().map(|r| &r.places),
         };
         let mut action = None;
         let clip = cx.state.layout_clipboard.is_some();
@@ -219,8 +253,12 @@ impl StageView {
                     ui.label(t("Interface is locked"));
                     return;
                 }
-                if let Some(a) =
-                    fixture_menu::menu(ui, show, sel, target, MenuPlace::Stage, clip, has_fx_clip)
+                let place = if room.is_some() {
+                    MenuPlace::Room
+                } else {
+                    MenuPlace::Stage
+                };
+                if let Some(a) = fixture_menu::menu(ui, show, sel, target, place, clip, has_fx_clip)
                 {
                     action = Some(a);
                 }
@@ -287,17 +325,19 @@ impl StageView {
         if let Some((rect, cam)) = self.interaction.view {
             let show = cx.engine.show();
             for f in &show.fixtures {
-                let r = crate::ui::widgets::stage_canvas::fixture_rect(
-                    show,
-                    f.id,
-                    cam.to_screen(crate::ui::widgets::stage_canvas::fixture_pos(show, f.id)),
-                    cam.zoom(),
-                );
+                let placed = room.as_ref().and_then(|r| r.places.at.get(&f.id));
+                let (r, deg) = placed.copied().unwrap_or_else(|| {
+                    let c =
+                        cam.to_screen(crate::ui::widgets::stage_canvas::fixture_pos(show, f.id));
+                    let r =
+                        crate::ui::widgets::stage_canvas::fixture_rect(show, f.id, c, cam.zoom());
+                    (r, show.plan_rotation(f.id))
+                });
                 if rect.contains_rect(r) {
                     crate::mapping::target_rotated(
                         ui,
                         r,
-                        show.plan_rotation(f.id),
+                        deg,
                         dmxcraft_core::mapping::Control::Fixture { id: f.id },
                     );
                 }

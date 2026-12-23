@@ -142,6 +142,8 @@ pub struct AppState {
     pub programmer_hidden: bool,
     /// Subgroup sidebar of the stage plan collapsed.
     pub subgroups_hidden: bool,
+    /// Stage preview in CONTROL shows the room instead of the stage plan.
+    pub stage_room: bool,
     /// Subgroup sidebar also in LIVE (setting).
     pub subgroups_in_live: bool,
     /// Value ranges on the fader tracks (setting).
@@ -289,6 +291,7 @@ impl AppState {
             props_hidden: false,
             programmer_hidden: false,
             subgroups_hidden: false,
+            stage_room: false,
             subgroups_in_live: false,
             fader_ranges: true,
             viz_quality: crate::viz::Quality::default(),

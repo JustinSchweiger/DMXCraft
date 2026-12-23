@@ -50,6 +50,9 @@ pub struct Settings {
     /// Subgroup sidebar of the stage plan collapsed.
     #[serde(default)]
     pub hide_subgroups: bool,
+    /// Stage preview in CONTROL shows the room instead of the stage plan.
+    #[serde(default)]
+    pub stage_room: bool,
     /// Subgroup sidebar also in LIVE (otherwise only in EDIT).
     #[serde(default)]
     pub subgroups_in_live: bool,
@@ -137,6 +140,7 @@ impl Default for Settings {
             hide_scene_props: false,
             hide_programmer: false,
             hide_subgroups: false,
+            stage_room: false,
             subgroups_in_live: false,
             lock_playback: false,
             fader_ranges: true,
