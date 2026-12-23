@@ -581,6 +581,8 @@ impl VizView {
         let mut select_folder: Option<Vec<FixtureId>> = None;
         let mut renamed: Option<(u32, String)> = None;
         let selected = cx.state.selected.clone();
+        // Worth pointing out only once the others have their place
+        let mixed = show.fixtures.iter().any(|f| f.place3d.is_some());
         for (folder, rows) in &sections {
             let fid = folder.as_ref().map(|f| f.0);
             let ids_here: Vec<FixtureId> = rows.iter().map(|i| all[*i].0).collect();
@@ -684,12 +686,21 @@ impl VizView {
                     let r = drag_row(ui, sel, egui::RichText::new(name), name, payload);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if *auto {
-                            ui.label(
-                                egui::RichText::new(t("auto"))
-                                    .small()
-                                    .color(theme::text_faint()),
-                            )
-                            .on_hover_text(t("Placement derived from the stage plan"));
+                            let r = if mixed {
+                                let (rect, r) = ui.allocate_exact_size(
+                                    egui::vec2(10.0, 14.0),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter().circle_filled(rect.center(), 3.5, theme::WARN);
+                                r
+                            } else {
+                                ui.label(
+                                    egui::RichText::new(t("auto"))
+                                        .small()
+                                        .color(theme::text_faint()),
+                                )
+                            };
+                            r.on_hover_text(t("Placement derived from the stage plan"));
                         }
                         ui.label(
                             egui::RichText::new(format!("{}·{}", uni + 1, addr))
@@ -807,7 +818,7 @@ impl VizView {
 
     /// Header of the fixture list: new folder, sorting.
     pub(super) fn fixture_list_header(&mut self, ui: &mut egui::Ui, cx: &mut ViewCtx<'_>) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add(IconButton::new(Icon::Plus).size(22.0))
                 .on_hover_text(t("New folder (with the selection)"))
@@ -833,6 +844,23 @@ impl VizView {
                     );
                     ui.selectable_value(&mut self.fixture_sort, FixtureSort::Name, t("By name"));
                 });
+            let missing = not_placed(cx.engine.show());
+            if !missing.is_empty() {
+                let text = crate::tr!("{n} not placed", n = missing.len());
+                let r = ui
+                    .add(
+                        egui::Label::new(egui::RichText::new(text).small().color(theme::WARN))
+                            .sense(egui::Sense::click()),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(t("Select the fixtures without a place in 3D"));
+                if r.clicked() {
+                    self.selected = Some(Pick::Fixture(missing[0]));
+                    self.reveal_fixture = Some(missing[0]);
+                    self.sel_objects.clear();
+                    cx.state.selected = missing.into_iter().collect();
+                }
+            }
             let n = cx.state.selected.len();
             if n > 1 {
                 ui.label(
@@ -843,6 +871,21 @@ impl VizView {
             }
         });
     }
+}
+
+/// Fixtures without a place of their own in 3D; none while nothing is placed
+/// yet (then all follow the stage plan).
+fn not_placed(show: &dmxcraft_core::Show) -> Vec<FixtureId> {
+    let missing: Vec<FixtureId> = show
+        .fixtures
+        .iter()
+        .filter(|f| f.place3d.is_none())
+        .map(|f| f.id)
+        .collect();
+    if missing.len() == show.fixtures.len() {
+        return Vec::new();
+    }
+    missing
 }
 
 /// Compare names with numbers naturally (“Par 2” before “Par 10”).

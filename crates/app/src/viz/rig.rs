@@ -113,6 +113,8 @@ pub fn gobo(v: f32) -> f32 {
 
 #[derive(Clone, Debug)]
 pub struct RigFixture {
+    /// Fixture, or head that is drawn on its own.
+    pub id: FixtureId,
     pub parts: Vec<Part>,
     pub beams: Vec<Beam>,
 }
@@ -947,6 +949,7 @@ pub fn build(
         }
         parts.extend(lamp.parts);
         out.push(RigFixture {
+            id: f.id,
             parts,
             beams: lamp.beams,
         });
@@ -1069,6 +1072,7 @@ fn head_carrier(show: &Show, id: FixtureId, selected: bool) -> RigFixture {
         }
     }
     RigFixture {
+        id,
         parts,
         beams: Vec::new(),
     }

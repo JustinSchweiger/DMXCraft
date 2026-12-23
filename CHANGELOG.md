@@ -7,6 +7,7 @@ The release page and the update dialog in the app show these notes.
 ## Unreleased
 
 ### Added
+- Touch and web remote: new color wheels are round, with the hue around and white in the middle. The switch Round in the settings of the element turns it into the color field from before; existing pages keep their color field.
 - Control: a new button next to live tracking switches the stage preview to the room. It shows the room from above with all fixtures at their place in the 3D view, with live colors and selection as usual. The button appears once a fixture is placed in 3D; the layout from Setup stays as it is.
 - Effects: drag the value of a slider up or down to change it, or click it to type it in. For color and value mappings the angle of the zone on the stage is a setting too.
 - SUPER SCENE: with several blocks selected, the sidebar edits their settings together, such as blend or cover, fades, length and pre-position. Only what you change goes to all of them; settings that differ are marked as mixed.
@@ -15,6 +16,8 @@ The release page and the update dialog in the app show these notes.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed
+- 3D visualizer: fixtures can be clicked anywhere on their housing, so also at the ends of a long LED bar.
+- 3D visualizer: once fixtures are placed in 3D, the fixture list marks those that are not. A click on their number above the list selects them.
 - 3D visualizer: fixtures look more like the real ones and have the size from their fixture file. LED bars are as long as in reality and show their LEDs, pixel panels show their fields as a grid, and strobes, flat PARs, theater spots, scanners, tilting battens and bars with several moving heads have shapes of their own. Position and rotation in existing shows do not change.
 - 3D visualizer: moving heads with several LED rings show the color of each ring.
 - Typing in the value of a fader or slider looks the same everywhere, with the number centered in its field.

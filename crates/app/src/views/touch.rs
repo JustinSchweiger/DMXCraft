@@ -1044,12 +1044,18 @@ impl TouchView {
             TouchKind::Color => {
                 let resp = ui.interact(rect, id, Sense::click_and_drag());
                 let field = content_rect(rect, item);
-                if let Some((x, y)) = field_pos(ui, &resp, field) {
-                    // not quite 1: that is red again, the marker would jump
-                    // to the left edge
-                    let h = x.min(MAX_HUE);
-                    let rgb = egui::ecolor::Hsva::new(h, 1.0 - y, 1.0, 1.0).to_srgb();
-                    set_color(cx.engine, &item.fixtures, [rgb[0], rgb[1], rgb[2]]);
+                let picked = if item.round {
+                    wheel_pos(ui, &resp, field).map(|(h, s)| wheel_color(h, s))
+                } else {
+                    field_pos(ui, &resp, field).map(|(x, y)| {
+                        // not quite 1: that is red again, the marker would
+                        // jump to the left edge
+                        let h = x.min(MAX_HUE);
+                        egui::ecolor::Hsva::new(h, 1.0 - y, 1.0, 1.0).to_srgb()
+                    })
+                };
+                if let Some(rgb) = picked {
+                    set_color(cx.engine, &item.fixtures, rgb);
                 }
                 paint_item(p, cx.engine, on, item, rect, 0.0, false, tex);
             }
@@ -1529,6 +1535,12 @@ impl TouchView {
                 f.row(t("Long press"), |ui| {
                     ui.add(Toggle::new(&mut item.long_press, ""))
                         .on_hover_text(t("Only triggers when held – against accidental touches"));
+                });
+            }
+            if item.kind == TouchKind::Color {
+                f.row(t("Round"), |ui| {
+                    ui.add(Toggle::new(&mut item.round, ""))
+                        .on_hover_text(t("Round wheel or a field with the hue from left to right"));
                 });
             }
             if item.kind == TouchKind::Fader {
@@ -2158,7 +2170,12 @@ mod tests {
     }
 
     /// Press at `from`, move to `to`: last position the field reported.
-    fn drag_in_field(field: Rect, from: Pos2, to: Pos2) -> Option<(f32, f32)> {
+    fn drag_in_field(
+        field: Rect,
+        from: Pos2,
+        to: Pos2,
+        pos_in: fn(&Ui, &egui::Response, Rect) -> Option<(f32, f32)>,
+    ) -> Option<(f32, f32)> {
         let ctx = egui::Context::default();
         let mut got = None;
         let press = |pos| egui::Event::PointerButton {
@@ -2182,7 +2199,7 @@ mod tests {
             let mut out = ctx.run_ui(input, |ui| {
                 let rect = field.expand(30.0);
                 let resp = ui.interact(rect, egui::Id::unique("f"), Sense::click_and_drag());
-                got = field_pos(ui, &resp, field).or(got);
+                got = pos_in(ui, &resp, field).or(got);
             });
             out.textures_delta.clear();
         }
@@ -2192,11 +2209,45 @@ mod tests {
     #[test]
     fn dragging_past_the_edge_reaches_the_edge() {
         let field = Rect::from_min_max(pos2(100.0, 100.0), pos2(200.0, 200.0));
-        let at = |from, to| drag_in_field(field, from, to);
+        let at = |from, to| drag_in_field(field, from, to, field_pos);
         assert_eq!(at(pos2(150.0, 150.0), pos2(390.0, 10.0)), Some((1.0, 0.0)));
         assert_eq!(at(pos2(150.0, 150.0), pos2(20.0, 390.0)), Some((0.0, 1.0)));
         // started on the label above the field: nothing happens
         assert_eq!(at(pos2(150.0, 80.0), pos2(150.0, 150.0)), None);
+    }
+
+    #[test]
+    fn the_wheel_gives_hue_around_and_saturation_outwards() {
+        let field = Rect::from_min_max(pos2(50.0, 100.0), pos2(250.0, 200.0));
+        let c = field.center();
+        let at = |to| drag_in_field(field, c + vec2(1.0, 0.0), to, wheel_pos).unwrap();
+        let near = |(h, s): (f32, f32), (h2, s2): (f32, f32)| {
+            assert!((h - h2).abs() < 0.01 && (s - s2).abs() < 0.01, "{h} {s}");
+        };
+        // red on the right, a quarter further on top; half way = half as strong
+        near(at(c + vec2(25.0, 0.0)), (0.0, 0.5));
+        near(at(c + vec2(0.0, -50.0)), (0.25, 1.0));
+        near(at(c + vec2(-50.0, 0.0)), (0.5, 1.0));
+        // past the rim: held there
+        near(at(c + vec2(0.0, 140.0)), (0.75, 1.0));
+        // started beside the wheel, but inside the element
+        let beside = pos2(60.0, 150.0);
+        assert_eq!(drag_in_field(field, beside, c, wheel_pos), None);
+        // the marker sits where the color was picked
+        for (h, s) in [(0.0, 1.0), (0.3, 0.4), (0.8, 0.9)] {
+            near(at(wheel_point(field, h, s)), (h, s));
+            near(wheel_hue(wheel_color(h, s)), (h, s));
+        }
+        assert_eq!(wheel_color(0.0, 1.0), [255, 0, 0]);
+        assert_eq!(wheel_color(2.0 / 3.0, 1.0), [0, 0, 255]);
+        assert_eq!(wheel_color(0.4, 0.0), [255; 3]);
+    }
+
+    #[test]
+    fn color_fields_of_older_shows_stay() {
+        assert!(TouchItem::new(TouchKind::Color).round);
+        let old: TouchItem = serde_json::from_str(r#"{"id":1,"kind":"color"}"#).unwrap();
+        assert!(!old.round);
     }
 
     #[test]

@@ -985,6 +985,7 @@ function paintItem(i, r, hot) {
     case "color": {
       panel(i, r);
       const f = contentRect(r, i);
+      if (i.round) { drawWheel(i, f); break; }
       const grad = g.createLinearGradient(f.x, 0, f.x + f.w, 0);
       for (let k = 0; k <= 12; k++) grad.addColorStop(k / 12, `hsl(${k * 30},100%,50%)`);
       g.fillStyle = grad; g.fillRect(f.x, f.y, f.w, f.h);
@@ -1031,6 +1032,33 @@ function paintItem(i, r, hot) {
       break;
     }
   }
+}
+
+// Farbrad: Rot rechts, Farbton gegen den Uhrzeigersinn, Weiß in der Mitte
+// (wie wheel_parts in touch/paint.rs)
+function wheelParts(f) {
+  return { x: f.x + f.w / 2, y: f.y + f.h / 2, r: Math.max(Math.min(f.w, f.h) / 2, 1) };
+}
+
+function drawWheel(i, f) {
+  const w = wheelParts(f), n = 120, step = Math.PI * 2 / n;
+  for (let k = 0; k < n; k++) {
+    g.fillStyle = `hsl(${k * 360 / n},100%,50%)`;
+    g.beginPath(); g.moveTo(w.x, w.y);
+    // etwas überlappend, sonst scheinen Fugen durch
+    g.arc(w.x, w.y, w.r, -(k + 0.5) * step - 0.01, -(k - 0.5) * step + 0.01);
+    g.closePath(); g.fill();
+  }
+  const wg = g.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.r);
+  wg.addColorStop(0, "rgba(255,255,255,1)"); wg.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = wg; g.beginPath(); g.arc(w.x, w.y, w.r, 0, Math.PI * 2); g.fill();
+  const c = colorOf(i);
+  if (!c) return;
+  const [h, s] = rgbToHs(c), a = h * Math.PI * 2;
+  const mx = w.x + Math.cos(a) * s * w.r, my = w.y - Math.sin(a) * s * w.r;
+  g.lineWidth = 2;
+  g.strokeStyle = "#000"; g.beginPath(); g.arc(mx, my, 8, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = "#fff"; g.beginPath(); g.arc(mx, my, 6, 0, Math.PI * 2); g.stroke();
 }
 
 function panel(i, r) {
@@ -1209,6 +1237,15 @@ cv.addEventListener("pointerdown", (ev) => {
       break;
     case "color":
     case "xy":
+      if (i.kind === "color" && i.round) {
+        // neben dem Rad: nichts auslösen
+        const w = wheelParts(contentRect(r, i));
+        if (Math.hypot(pt.x - w.x, pt.y - w.y) > w.r + 12) {
+          pointers.delete(ev.pointerId);
+          if (scrollable()) pan = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, px: panX, py: panY };
+          break;
+        }
+      }
       setLocal(i, { active: true });
       fieldMove(i, r, pt, true);
       break;
@@ -1364,7 +1401,13 @@ function fieldMove(i, r, pt, now) {
   const f = contentRect(r, i);
   const x = clamp((pt.x - f.x) / f.w, 0, 1), y = clamp((pt.y - f.y) / f.h, 0, 1);
   if (i.kind === "color") {
-    const rgb = hsToRgb(Math.min(x, 0.996), 1 - y);
+    let h = Math.min(x, 0.996), s = 1 - y;
+    if (i.round) {
+      const w = wheelParts(f), dx = pt.x - w.x, dy = pt.y - w.y;
+      h = (Math.atan2(-dy, dx) / (Math.PI * 2) + 1) % 1;
+      s = Math.min(Math.hypot(dx, dy) / w.r, 1);
+    }
+    const rgb = hsToRgb(h, s);
     setLocal(i, { rgb });
     (now ? sendNow : send)({ t: "color", item: i.id, rgb });
   } else {

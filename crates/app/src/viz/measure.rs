@@ -7,7 +7,7 @@
 use eframe::egui::{self, vec2, Color32, Pos2, Rect, Stroke};
 use glam::{Mat4, Vec3};
 
-use super::{move_all, object_box, project, rig, sel_frame, Pick, VizView};
+use super::{move_all, object_box, project, rig, sel_frame, Pick};
 use crate::i18n::t;
 use crate::ui::theme;
 use crate::ui::widgets::Segmented;
@@ -78,6 +78,7 @@ impl Measure {
         rect: Rect,
         ptr: Option<Pos2>,
         ray: Option<(Vec3, Vec3)>,
+        pick: &dyn Fn(Vec3, Vec3) -> Option<Pick>,
     ) {
         self.hover = None;
         let (Some(p), Some((o, d))) = (ptr, ray) else {
@@ -93,7 +94,7 @@ impl Measure {
             let point = super::surface_hit(show, o, d)?;
             Some(End {
                 point,
-                pick: VizView::pick(show, o, d),
+                pick: pick(o, d),
             })
         });
     }

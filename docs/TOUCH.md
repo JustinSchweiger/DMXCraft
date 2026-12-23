@@ -89,8 +89,9 @@ The magnifiers change the view size (click the percentage: 100 %).
   frame.
 * **Faders and knobs** set the value directly, e.g. master or fixed channels.
   Double-click: 0 ↔ full. The level appears in the element color.
-* **Color wheel:** hue to the right, saturation downwards. It sets red, green
-  and blue of the fixtures as live values.
+* **Color wheel:** hue around, white in the middle. It sets red, green and
+  blue of the fixtures as live values. With *Round* switched off (and in
+  older shows) it is a color field: hue to the right, white at the bottom.
 * **XY pad:** sets pan and tilt as live values.
 * **Live tracking:** the room from above with the targets of LIVE TRACKING
   (also in the web remote). Drag a target to move it, tap it to switch

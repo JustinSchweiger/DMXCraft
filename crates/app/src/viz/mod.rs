@@ -29,7 +29,7 @@ use std::time::Instant;
 use dmxcraft_core::venue::{
     self, Material, Object, Placement, Shape, Transform, TrussProfile, Venue,
 };
-use dmxcraft_core::{FixtureId, FixtureType, Show};
+use dmxcraft_core::{DmxFrame, Engine, FixtureId, FixtureType, Show};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Sense, Stroke};
 use eframe::egui_wgpu;
 use glam::{Mat4, Vec2, Vec3};
@@ -788,7 +788,7 @@ impl VizView {
                     self.drag = pos.and_then(|pos| hit_y(o, d, pos[1]).map(|h| (h, pos)));
                     // only drag when it started on/near the selection
                     if let (Some((h, p0)), Some(pick)) =
-                        (self.drag, Self::pick(cx.engine.show(), o, d))
+                        (self.drag, Self::pick(cx.engine, cx.frame, o, d))
                     {
                         let near = Vec3::from(p0).distance(h) < 1.5;
                         if pick != sel && !near {
@@ -838,7 +838,9 @@ impl VizView {
         }
         if self.measure.on {
             let ray = ptr.map(|p| cam.ray(uv(p), aspect));
-            self.measure.hover_at(cx.engine.show(), vp, rect, ptr, ray);
+            let pick = |o, d| Self::pick(cx.engine, cx.frame, o, d);
+            self.measure
+                .hover_at(cx.engine.show(), vp, rect, ptr, ray, &pick);
         }
         if resp.clicked() && self.measure.on {
             self.measure.click();
@@ -863,7 +865,7 @@ impl VizView {
         } else if resp.clicked() {
             if let Some(p) = ptr {
                 let (o, d) = cam.ray(uv(p), aspect);
-                let hit = Self::pick(cx.engine.show(), o, d);
+                let hit = Self::pick(cx.engine, cx.frame, o, d);
                 match hit {
                     Some(Pick::Fixture(id)) => {
                         // Selection as everywhere in DMXCraft (programmer, stage)
@@ -1038,18 +1040,40 @@ impl VizView {
         }
     }
 
-    /// Nearest object or fixture under a ray.
-    fn pick(show: &Show, o: Vec3, d: Vec3) -> Option<Pick> {
+    /// Nearest object or fixture under a ray. Fixtures react on their whole
+    /// housing and, so small ones are easy to hit, close around it.
+    fn pick(e: &Engine, frame: &DmxFrame, o: Vec3, d: Vec3) -> Option<Pick> {
+        let show = e.show();
         let mut best: Option<(f32, Pick)> = None;
         let mut take = |t: f32, p: Pick| {
             if best.is_none_or(|b| t < b.0) {
                 best = Some((t, p));
             }
         };
-        for f in &show.fixtures {
-            let c = Vec3::from(rig::placement(show, f.id).position) + Vec3::new(0.0, -0.15, 0.0);
-            if let Some(t) = ray_sphere(o, d, c, 0.3) {
-                take(t * 0.98, Pick::Fixture(f.id));
+        let (rig, _) = rig::build(e, frame, &Default::default(), 0.0);
+        let mut on_housing = false;
+        for fx in &rig {
+            let hit = fx
+                .parts
+                .iter()
+                .filter_map(|p| ray_part(o, d, p))
+                .min_by(f32::total_cmp);
+            if let Some(t) = hit {
+                on_housing = true;
+                // a head belongs to its fixture
+                take(
+                    t * 0.98,
+                    Pick::Fixture(show.parent_of(fx.id).unwrap_or(fx.id)),
+                );
+            }
+        }
+        if !on_housing {
+            for f in &show.fixtures {
+                let c =
+                    Vec3::from(rig::placement(show, f.id).position) + Vec3::new(0.0, -0.15, 0.0);
+                if let Some(t) = ray_sphere(o, d, c, 0.3) {
+                    take(t * 0.98, Pick::Fixture(f.id));
+                }
             }
         }
         for (ob, m) in show.venue.flatten() {
@@ -1712,6 +1736,16 @@ fn ray_box(o: Vec3, d: Vec3, m: Mat4) -> Option<f32> {
     Some(p.distance(o))
 }
 
+/// Ray against a part of a fixture (a cylinder counts as its box).
+fn ray_part(o: Vec3, d: Vec3, p: &rig::Part) -> Option<f32> {
+    let size = match p.prim {
+        rig::Prim::Cube => Vec3::ONE,
+        // radius 1
+        rig::Prim::Cylinder => Vec3::new(2.0, 1.0, 2.0),
+    };
+    ray_box(o, d, p.matrix * Mat4::from_scale(size))
+}
+
 fn slab(o: Vec3, d: Vec3, min: Vec3, max: Vec3) -> Option<(f32, f32)> {
     let mut t0 = f32::NEG_INFINITY;
     let mut t1 = f32::INFINITY;
@@ -1807,6 +1841,42 @@ mod tests {
         let (t, exact) = propose_type("_imported/Unknown Sky Wash 25ch.ssl2");
         assert!(!exact);
         assert_eq!(t.key, "generic/moving-head-spot-11ch");
+    }
+
+    #[test]
+    fn a_long_bar_is_clickable_up_to_its_ends() {
+        let mut show = Show::new("t", 1);
+        let bar = dmxcraft_ofl::Library::embedded()
+            .fixtures
+            .iter()
+            .find(|f| f.name == "LCB183 LED Bar 18x3W")
+            .unwrap()
+            .modes[0]
+            .clone();
+        let key = bar.key.clone();
+        show.upsert_fixture_type(bar);
+        let mut put = |x: f32| {
+            let id = show
+                .add_fixture("Bar", &key, 0, if x > 0.0 { 101 } else { 1 })
+                .unwrap();
+            show.fixture_mut(id).unwrap().place3d = Some(dmxcraft_core::venue::Placement {
+                position: [x, 3.0, 0.0],
+                rotation: [0.0; 3],
+            });
+            id
+        };
+        // two bars of 1.09 m end to end
+        let (a, b) = (put(-0.6), put(0.6));
+        show.venue.objects.clear();
+        let e = Engine::new(show);
+        let frame = e.render_monitor();
+        let pick = |x: f32, z: f32| VizView::pick(&e, &frame, Vec3::new(x, 0.5, z), Vec3::Y);
+        assert_eq!(pick(-1.1, 0.0), Some(Pick::Fixture(a)), "outer end");
+        assert_eq!(pick(-0.1, 0.0), Some(Pick::Fixture(a)), "inner end");
+        assert_eq!(pick(0.1, 0.0), Some(Pick::Fixture(b)));
+        // a near miss still counts at the middle, not far away
+        assert_eq!(pick(0.6, 0.15), Some(Pick::Fixture(b)));
+        assert_eq!(pick(0.6, 1.0), None);
     }
 
     #[test]

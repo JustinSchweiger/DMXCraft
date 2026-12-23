@@ -524,6 +524,8 @@ pub struct TouchItem {
     pub auto_label: bool,
     /// Fader lying on its side (moves left/right).
     pub horizontal: bool,
+    /// Color wheel as a round wheel; older shows have a color field instead.
+    pub round: bool,
     /// How the image fills the element.
     pub image_fit: ImageFit,
     /// Look while a button is on; unset parts are taken from the off look
@@ -665,6 +667,7 @@ impl TouchItem {
             long_press: false,
             auto_label: false,
             horizontal: false,
+            round: kind == TouchKind::Color,
             image_fit: ImageFit::Fill,
             on: StateLook::default(),
         }

@@ -392,6 +392,7 @@ fn layout_json(e: &Engine, settings: &Settings) -> String {
                         "style": i.style,
                         "long_press": i.long_press,
                         "horizontal": i.horizontal,
+                        "round": i.round,
                         "image_fit": i.image_fit,
                         "on": on_look_json(show, i),
                         "key": p.deck.map(|_| key_json(show, i)),

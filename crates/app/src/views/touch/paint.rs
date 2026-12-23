@@ -68,6 +68,92 @@ pub(crate) fn content_rect(rect: Rect, item: &TouchItem) -> Rect {
     Rect::from_min_max(rect.min + vec2(8.0, top), rect.max - vec2(8.0, 8.0))
 }
 
+/// Center and radius of the round color wheel.
+pub(crate) fn wheel_parts(field: Rect) -> (Pos2, f32) {
+    (field.center(), field.width().min(field.height()) * 0.5)
+}
+
+/// Place of a color on the wheel: red on the right, the hue runs
+/// counterclockwise, white in the middle.
+pub(crate) fn wheel_point(field: Rect, hue: f32, saturation: f32) -> Pos2 {
+    let (c, r) = wheel_parts(field);
+    let (sin, cos) = (hue * std::f32::consts::TAU).sin_cos();
+    c + vec2(cos, -sin) * r * saturation
+}
+
+/// Hue and saturation (0–1) under the finger on the color wheel. A drag that
+/// started on the wheel goes on outside of it, held at the rim.
+pub(crate) fn wheel_pos(ui: &Ui, resp: &egui::Response, field: Rect) -> Option<(f32, f32)> {
+    let pos = resp.interact_pointer_pos()?;
+    let (c, r) = wheel_parts(field);
+    let on = |p: Pos2| p.distance(c) <= r + 6.0;
+    let inside = if resp.dragged() {
+        ui.input(|i| i.pointer.press_origin()).is_some_and(on)
+    } else {
+        resp.clicked() && on(pos)
+    };
+    inside.then(|| {
+        let d = pos - c;
+        let hue = (-d.y).atan2(d.x) / std::f32::consts::TAU;
+        (hue.rem_euclid(1.0), (d.length() / r.max(1.0)).min(1.0))
+    })
+}
+
+/// Color on the wheel (0–1), at full brightness; all hues equally wide (like
+/// `hsToRgb` in the web remote).
+pub(crate) fn wheel_color(hue: f32, saturation: f32) -> [u8; 3] {
+    [5.0, 3.0, 1.0].map(|n| {
+        let k = (n + hue * 6.0).rem_euclid(6.0);
+        let v = 1.0 - saturation * k.min(4.0 - k).clamp(0.0, 1.0);
+        (v * 255.0).round() as u8
+    })
+}
+
+/// Hue and saturation of a color: the way back from [`wheel_color`].
+pub(crate) fn wheel_hue(rgb: [u8; 3]) -> (f32, f32) {
+    let [r, g, b] = rgb.map(f32::from);
+    let max = r.max(g).max(b);
+    let d = max - r.min(g).min(b);
+    if d <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let h = if max == r {
+        (g - b) / d
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    ((h / 6.0).rem_euclid(1.0), d / max)
+}
+
+/// Color wheel with hue around and saturation outwards.
+fn paint_wheel(p: &egui::Painter, field: Rect) {
+    const AROUND: u32 = 72;
+    const RINGS: u32 = 8;
+    let mut mesh = Mesh::default();
+    for ri in 0..=RINGS {
+        let s = ri as f32 / RINGS as f32;
+        for hi in 0..=AROUND {
+            let h = hi as f32 / AROUND as f32;
+            let [r, g, b] = wheel_color(h, s);
+            mesh.colored_vertex(wheel_point(field, h, s), Color32::from_rgb(r, g, b));
+        }
+    }
+    let row = AROUND + 1;
+    for ri in 0..RINGS {
+        for hi in 0..AROUND {
+            let i = ri * row + hi;
+            mesh.add_triangle(i, i + 1, i + row);
+            mesh.add_triangle(i + 1, i + row + 1, i + row);
+        }
+    }
+    p.add(Shape::mesh(mesh));
+    // smooth rim
+    let (c, r) = wheel_parts(field);
+    p.circle_stroke(c, r, Stroke::new(1.5, theme::raised()));
+}
+
 /// Position (0–1 from the top left) in a color field or XY pad. A drag that
 /// started in the field goes on outside of it, held at the edge.
 pub(crate) fn field_pos(ui: &Ui, resp: &egui::Response, field: Rect) -> Option<(f32, f32)> {
@@ -546,6 +632,9 @@ pub(crate) fn paint_item(
                 );
             }
             let field = content_rect(rect, item);
+            if item.round {
+                paint_wheel(p, field);
+            }
             let mut mesh = Mesh::default();
             const N: u32 = 24;
             for yi in 0..=1u32 {
@@ -565,13 +654,20 @@ pub(crate) fn paint_item(
                 mesh.add_triangle(xi, xi + 1, xi + N + 1);
                 mesh.add_triangle(xi + 1, xi + N + 2, xi + N + 1);
             }
-            p.add(Shape::mesh(mesh));
+            if !item.round {
+                p.add(Shape::mesh(mesh));
+            }
             if let Some(rgb) = item.fixtures.iter().find_map(|f| current_color(e, *f)) {
                 let hsv = egui::ecolor::Hsva::from_srgb(rgb);
-                let m = pos2(
-                    field.left() + hsv.h * field.width(),
-                    field.top() + (1.0 - hsv.s) * field.height(),
-                );
+                let m = if item.round {
+                    let (h, s) = wheel_hue(rgb);
+                    wheel_point(field, h, s)
+                } else {
+                    pos2(
+                        field.left() + hsv.h * field.width(),
+                        field.top() + (1.0 - hsv.s) * field.height(),
+                    )
+                };
                 p.circle_stroke(m, 8.0, Stroke::new(2.0, Color32::BLACK));
                 p.circle_stroke(m, 6.0, Stroke::new(2.0, Color32::WHITE));
             }
