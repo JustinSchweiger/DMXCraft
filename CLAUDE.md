@@ -29,7 +29,7 @@ crates/app     user interface
   src/titlebar.rs  custom title bar + main menu, titlebar/status.rs = status spot (output, load, links); src/settings.rs program settings
   src/state.rs   shared UI state (AppState)
   src/i18n/      translation: English source, German in de.rs
-  src/viz/       3D visualizer (wgpu): render.rs, shader.wgsl, rig.rs, panels.rs, gltf_import.rs – docs/VISUALIZER.md
+  src/viz/       3D visualizer (wgpu): render.rs, shader.wgsl, rig.rs, housing.rs (kind and size of a fixture), panels.rs, gltf_import.rs – docs/VISUALIZER.md
   src/sound.rs   playback of the SOUND tab (players, pads), view in views/sound.rs – docs/SOUND.md
   src/stream_deck.rs  Stream Deck pages on the devices; look.rs = key drawing, render.rs = off-screen
                  images; editor in views/touch/deck.rs – docs/STREAM-DECK.md

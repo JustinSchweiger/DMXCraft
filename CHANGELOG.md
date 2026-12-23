@@ -15,6 +15,8 @@ The release page and the update dialog in the app show these notes.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed
+- 3D visualizer: fixtures look more like the real ones and have the size from their fixture file. LED bars are as long as in reality and show their LEDs, pixel panels show their fields as a grid, and strobes, flat PARs, theater spots, scanners, tilting battens and bars with several moving heads have shapes of their own. Position and rotation in existing shows do not change.
+- 3D visualizer: moving heads with several LED rings show the color of each ring.
 - Typing in the value of a fader or slider looks the same everywhere, with the number centered in its field.
 - Mapping effects: the zone on the stage also has handles on its sides, and dragging a side or corner leaves the opposite one where it is. Hold Ctrl to scale both sides at once as before.
 - SUPER SCENE: the sound of a video always comes on a new track right below the video. If DMXCraft cannot play the sound of a video, a message says so.
@@ -22,6 +24,7 @@ The release page and the update dialog in the app show these notes.
 - Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
 
 ### Fixed
+- 3D visualizer: the haze follows the fog channel of a fog machine. Before, it followed another channel of the machine or did not react at all.
 - Live tracking: thin objects of the room no longer draw stray bands across the map.
 - The stage plan, the programmer and the other areas keep their size when the window was minimized.
 - SUPER SCENE: music in a slowed-down or sped-up scene plays cleanly and stays in sync. Before, it kept jumping and came from the wrong place in the song as soon as the speed was not 100 %.

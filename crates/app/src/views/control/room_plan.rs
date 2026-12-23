@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use dmxcraft_core::{FixtureId, PlanShape, Show};
+use dmxcraft_core::{ChannelKind, FixtureId, PlanShape, Show};
 use eframe::egui::{Pos2, Rect, Vec2};
 
 use super::tracking::RoomMap;
@@ -68,7 +68,18 @@ fn place(
         let [x, _, z] = r[axis];
         Vec2::new(m[0][0] * x + m[0][1] * z, m[1][0] * x + m[1][1] * z)
     };
-    let (long, short) = show.housing_axes(id);
+    // (drawn as in the 3D view: long side along x, moving heads on their grid)
+    let heads = show.heads_of(id);
+    let moving = heads.iter().any(|h| {
+        show.fixture(*h)
+            .and_then(|f| show.type_of(f))
+            .is_some_and(|t| t.has_kind(ChannelKind::Pan) || t.has_kind(ChannelKind::Tilt))
+    });
+    let (long, short) = if moving {
+        show.housing_axes(id)
+    } else {
+        (0, 2)
+    };
     let side = seen(long);
     let mut deg = if side.length() > 0.2 {
         side.angle().to_degrees()
@@ -77,7 +88,6 @@ fn place(
         seen(short).angle().to_degrees() - 90.0
     };
     let mut rect = fixture_rect(show, id, center, zoom);
-    let heads = show.heads_of(id);
     if heads.is_empty() {
         // a bar is shorter the steeper it hangs
         let k = side.length().clamp(0.2, 1.0);

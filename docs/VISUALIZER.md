@@ -132,6 +132,13 @@ second screen; fullscreen via the button at the top right).
   the plan is the back of the room (−z), away from the default camera. Shows
   from before 1.10 that already have fixtures placed in 3D keep their old
   direction and default camera, so nothing in them moves.
+* The housing follows from the fixture file (`viz/housing.rs`): kind from
+  name and channels, size from the dimensions. Kinds: PAR (flat, normal,
+  long), bar, tilting bar, panel (pixel matrix, flood light), strobe,
+  blinder, moving head, scanner, fog machine, laser. Without dimensions
+  typical sizes are used; for such fixtures a bar or matrix chosen as shape in
+  the stage plan counts too. Heads arranged in the Profile Builder are drawn
+  in that arrangement.
 * The room button above the stage preview in CONTROL shows the fixtures at
   these places, seen from above, instead of the layout of the stage plan.
 

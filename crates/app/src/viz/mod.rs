@@ -9,6 +9,7 @@ mod calibrate;
 pub mod camera;
 mod faces;
 pub mod gltf_import;
+mod housing;
 pub mod library;
 mod measure;
 pub mod mesh;

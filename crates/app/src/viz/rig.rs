@@ -6,6 +6,8 @@ use dmxcraft_core::venue::{rotation, Placement};
 use dmxcraft_core::{ChannelRef, DmxFrame, Engine, FixtureId, Show};
 use glam::{Mat3, Mat4, Quat, Vec3};
 
+use super::housing::{self, kind, Kind};
+
 /// Basic shape of a housing part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Prim {
@@ -115,44 +117,9 @@ pub struct RigFixture {
     pub beams: Vec<Beam>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    Par,
-    Moving,
-    Bar,
-    Blinder,
-    Fog,
-    Laser,
-}
-
 /// Placement in the room: saved or automatically from the stage plan.
 pub fn placement(show: &Show, id: FixtureId) -> Placement {
     show.placement3d(id)
-}
-
-pub fn kind(show: &Show, id: FixtureId) -> Kind {
-    let Some(f) = show.fixture(id) else {
-        return Kind::Par;
-    };
-    let Some(t) = show.type_of(f) else {
-        return Kind::Par;
-    };
-    let name = format!("{} {} {}", t.manufacturer, t.model, f.name).to_lowercase();
-    let has = |k| t.channels.iter().any(|c| c.kind == k);
-    let count = |k| t.channels.iter().filter(|c| c.kind == k).count();
-    if name.contains("fog") || name.contains("nebel") || name.contains("haze") {
-        Kind::Fog
-    } else if name.contains("laser") {
-        Kind::Laser
-    } else if has(K::Pan) || has(K::Tilt) {
-        Kind::Moving
-    } else if name.contains("blinder") {
-        Kind::Blinder
-    } else if count(K::Red) > 1 || count(K::White) > 1 || count(K::Uv) > 1 || name.contains("bar") {
-        Kind::Bar
-    } else {
-        Kind::Par
-    }
 }
 
 fn srgb_to_linear(c: [u8; 3]) -> Vec3 {
@@ -223,7 +190,11 @@ pub fn build(
     };
     for f in show.all_fixtures() {
         let drawn_by_heads = show.heads_of(f.id).first().is_some_and(|h| moves(*h));
-        if drawn_by_heads || (f.head.is_some() && !moves(f.id)) {
+        if drawn_by_heads {
+            out.push(head_carrier(show, f.id, selected.contains(&f.id)));
+            continue;
+        }
+        if f.head.is_some() && !moves(f.id) {
             continue;
         }
         let Some(ty) = show.type_of(f) else {
@@ -257,12 +228,7 @@ pub fn build(
                 .map(|(i, _)| i)
                 .collect()
         };
-        let cells = [K::Red, K::Green, K::Blue, K::White, K::Uv, K::Amber]
-            .iter()
-            .map(|k| by_kind(*k).len())
-            .max()
-            .unwrap_or(1)
-            .max(1);
+        let cells = housing::cells(ty);
         let get = |k: K, cell: usize| -> Option<f32> {
             let list = by_kind(k);
             if list.is_empty() {
@@ -315,15 +281,8 @@ pub fn build(
             .first()
             .map_or(0.0, |i| gobo_of(&ty.channels[*i], raw(*i)));
         let sel = selected.contains(&f.id);
-        let body = if sel {
-            Vec3::new(0.0, 0.45, 0.5)
-        } else {
-            Vec3::splat(0.03)
-        };
-        // metal parts: slightly lighter than the housing
-        let trim = if sel { body * 1.4 } else { Vec3::splat(0.07) };
+        let (body, trim) = colors(sel);
         let mut parts = Vec::new();
-        let mut beams = Vec::new();
         let trs = |s: Vec3, r: Quat, tr: Vec3| Mat4::from_scale_rotation_translation(s, r, tr);
         // Brightness from the profile (lumens, otherwise power) relative to a
         // typical fixture of this kind
@@ -332,79 +291,106 @@ pub fn build(
             .and_then(|p| p.light_output())
             .map_or(1.0, |lm| {
                 let typical = match kind {
-                    Kind::Moving => 3000.0,
-                    Kind::Bar => 800.0,
+                    Kind::Moving | Kind::Scanner => 3000.0,
+                    Kind::Bar | Kind::TiltBar => 800.0,
                     Kind::Blinder => 4000.0,
                     _ => 1500.0,
                 };
                 (lm / typical).clamp(0.2, 5.0)
             });
-        let mut lens_parts: Vec<Part> = Vec::new();
-        let mut add_lens =
-            |m: Mat4, light: Vec3, origin: Vec3, dir: Vec3, half: f32, lens: f32, power: f32| {
-                let on = if shutter_on { light } else { Vec3::ZERO };
-                lens_parts.push(Part {
-                    prim: Prim::Cylinder,
-                    matrix: m,
-                    color: on.max(Vec3::splat(0.02)),
-                    gloss: 0.9,
-                    emissive: on.max_element().min(1.0) * 2.5,
-                });
-                if on.max_element() > 0.002 {
-                    beams.push(Beam {
-                        origin,
-                        dir,
-                        half_angle: half,
-                        color: on * power * output,
-                        lens,
-                        gobo: gobo_v,
-                        focus,
-                    });
-                }
-            };
+        let mut lamp = Lamp {
+            parts: Vec::new(),
+            beams: Vec::new(),
+            shutter_on,
+            output,
+            gobo: gobo_v,
+            focus,
+        };
+        let size = housing::dimensions(ty, kind);
+        // tilt of the whole fixture or its head (see Kind::Moving)
+        let fine = |coarse: K, fine: K| {
+            let c = by_kind(coarse).first().map(|i| value(*i))?;
+            let f = by_kind(fine).first().map(|i| value(*i)).unwrap_or(0.0);
+            Some(c + f / 255.0)
+        };
+        let (pan_range, tilt_range) = ty
+            .physical
+            .map_or((540.0, 270.0), |p| (p.pan_range, p.tilt_range));
+        let pan = (0.5 - fine(K::Pan, K::PanFine).unwrap_or(0.5)) * pan_range.to_radians();
+        let tilt = (0.5 - fine(K::Tilt, K::TiltFine).unwrap_or(0.5)) * tilt_range.to_radians();
         let down = Vec3::NEG_Y;
         match kind {
             Kind::Blinder => {
-                // Housing with two lamps side by side
+                // lamps side by side, each with its own dimmer if it has one
+                let [w, h, d] = size;
+                let n = by_kind(K::Dimmer).len().max(cells).clamp(2, 16);
+                let (cols, rows) = housing::grid(n, w, d);
                 cube(
                     &mut parts,
-                    base * trs(
-                        Vec3::new(0.46, 0.14, 0.24),
-                        Quat::IDENTITY,
-                        Vec3::new(0.0, -0.09, 0.0),
-                    ),
+                    base * at(Vec3::new(w, h, d), Vec3::new(0.0, -h * 0.5 - 0.02, 0.0)),
                     body,
                 );
-                bracket(&mut parts, base, 0.5, body);
-                let light = master * cell_light(&get, wheel_c, 0, 1);
+                bracket(&mut parts, base, w + 0.04, body);
                 let half = phys_half.unwrap_or(30.0);
-                for x in [-0.11f32, 0.11] {
+                let r = (w / cols as f32).min(d / rows as f32) * 0.44;
+                for i in 0..n {
+                    let light = master * cell_light(&get, wheel_c, i, n);
+                    let x = ((i % cols) as f32 + 0.5) / cols as f32 * w - w * 0.5;
+                    let z = ((i / cols) as f32 + 0.5) / rows as f32 * d - d * 0.5;
+                    let y = -h - 0.02;
                     cylinder(
                         &mut parts,
-                        base * trs(
-                            Vec3::new(0.1, 0.03, 0.1),
-                            Quat::IDENTITY,
-                            Vec3::new(x, -0.175, 0.0),
-                        ),
+                        base * at(Vec3::new(r, 0.03, r), Vec3::new(x, y - 0.012, z)),
                         trim,
                         0.7,
                     );
-                    let o = base.transform_point3(Vec3::new(x, -0.193, 0.0));
-                    let d = base.transform_vector3(down).normalize();
-                    add_lens(
-                        base * trs(
-                            Vec3::new(0.085, 0.006, 0.085),
-                            Quat::IDENTITY,
-                            Vec3::new(x, -0.19, 0.0),
+                    lamp.lens(
+                        base * at(
+                            Vec3::new(r * 0.86, 0.006, r * 0.86),
+                            Vec3::new(x, y - 0.027, z),
                         ),
-                        light * 0.5,
-                        o,
-                        d,
+                        light * (1.0 / n as f32),
+                        base.transform_point3(Vec3::new(x, y - 0.03, z)),
+                        base.transform_vector3(down).normalize(),
                         half,
-                        0.085,
+                        r * 0.86,
                         9.0,
                     );
                 }
+            }
+            Kind::Strobe => {
+                // reflector with a flash tube across
+                let [w, h, d] = size;
+                cube(
+                    &mut parts,
+                    base * at(Vec3::new(w, h, d), Vec3::new(0.0, -h * 0.5 - 0.02, 0.0)),
+                    body,
+                );
+                bracket(&mut parts, base, w + 0.04, body);
+                let y = -h - 0.02;
+                cube(
+                    &mut parts,
+                    base * at(Vec3::new(w * 0.92, 0.008, d * 0.8), Vec3::new(0.0, y, 0.0)),
+                    Vec3::splat(0.35),
+                );
+                let light = master * cell_light(&get, wheel_c, 0, 1);
+                lamp.glow(
+                    Prim::Cube,
+                    base * at(
+                        Vec3::new(w * 0.82, 0.012, (d * 0.16).max(0.015)),
+                        Vec3::new(0.0, y - 0.006, 0.0),
+                    ),
+                    light,
+                );
+                lamp.beam(
+                    light,
+                    base.transform_point3(Vec3::new(0.0, y - 0.015, 0.0)),
+                    base.transform_vector3(down).normalize(),
+                    // floods, whatever the default beam angle says
+                    phys_half.unwrap_or(45.0).max(35.0),
+                    d * 0.4,
+                    9.0,
+                );
             }
             Kind::Par => {
                 let name = ty.model.to_lowercase();
@@ -416,23 +402,18 @@ pub fn build(
                 } else {
                     13.0
                 });
-                let (r, len) = (0.11, 0.26);
+                let (r, len) = (size[0] * 0.5, size[1]);
                 // Can: body, rear cap with cooling fins, front ring
                 cylinder(
                     &mut parts,
-                    base * trs(
-                        Vec3::new(r, len, r),
-                        Quat::IDENTITY,
-                        Vec3::new(0.0, -len * 0.5 - 0.02, 0.0),
-                    ),
+                    base * at(Vec3::new(r, len, r), Vec3::new(0.0, -len * 0.5 - 0.02, 0.0)),
                     body,
                     0.5,
                 );
                 cylinder(
                     &mut parts,
-                    base * trs(
+                    base * at(
                         Vec3::new(r * 0.8, 0.04, r * 0.8),
-                        Quat::IDENTITY,
                         Vec3::new(0.0, -0.01, 0.0),
                     ),
                     trim,
@@ -440,126 +421,320 @@ pub fn build(
                 );
                 cylinder(
                     &mut parts,
-                    base * trs(
+                    base * at(
                         Vec3::new(r * 1.08, 0.025, r * 1.08),
-                        Quat::IDENTITY,
                         Vec3::new(0.0, -len - 0.02, 0.0),
                     ),
                     trim,
                     0.7,
                 );
                 // U-bracket with the side knobs
-                bracket(&mut parts, base, r * 2.4, body);
+                bracket(&mut parts, base, r * 2.0 + 0.044, body);
+                let arm = (len * 0.55).clamp(0.03, 0.2);
                 for sx in [-1.0f32, 1.0] {
                     cube(
                         &mut parts,
-                        base * trs(
-                            Vec3::new(0.012, len * 0.75, 0.04),
-                            Quat::IDENTITY,
-                            Vec3::new(sx * (r + 0.02), -len * 0.3, 0.0),
+                        base * at(
+                            Vec3::new(0.012, arm + 0.03, 0.04),
+                            Vec3::new(sx * (r + 0.02), -arm * 0.5, 0.0),
                         ),
                         body,
                     );
                     cylinder(
                         &mut parts,
-                        base * Mat4::from_translation(Vec3::new(
-                            sx * (r + 0.035),
-                            -len * 0.55,
-                            0.0,
-                        )) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2)
-                            * trs(Vec3::new(0.022, 0.02, 0.022), Quat::IDENTITY, Vec3::ZERO),
+                        base * Mat4::from_translation(Vec3::new(sx * (r + 0.035), -arm, 0.0))
+                            * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2)
+                            * at(Vec3::new(0.022, 0.02, 0.022), Vec3::ZERO),
                         trim,
                         0.6,
                     );
                 }
-                let light = master * cell_light(&get, wheel_c, 0, 1);
+                // cold and warm white and the like share the lens
+                let light = (0..cells)
+                    .map(|c| master * cell_light(&get, wheel_c, c, cells))
+                    .sum::<Vec3>()
+                    / cells as f32;
                 let o = base.transform_point3(Vec3::new(0.0, -len - 0.035, 0.0));
                 let d = base.transform_vector3(down).normalize();
                 let lens_m = base
-                    * trs(
+                    * at(
                         Vec3::new(r * 0.95, 0.006, r * 0.95),
-                        Quat::IDENTITY,
                         Vec3::new(0.0, -len - 0.032, 0.0),
                     );
-                add_lens(lens_m, light, o, d, half, r * 0.9, 9.0);
+                lamp.lens(lens_m, light, o, d, half, r * 0.9, 9.0);
                 if !cob {
-                    led_dots(&mut parts, lens_m, light, shutter_on, 18);
+                    led_dots(&mut parts, lens_m, &[light], shutter_on, 19);
                 }
             }
-            Kind::Bar => {
-                let width = (cells as f32 * 0.22).clamp(0.5, 1.3);
+            Kind::Bar | Kind::TiltBar | Kind::Panel => {
+                let [w, h, d] = size;
+                // the body: hangs on its bracket, a tilting one turns
+                // between two arms
+                let face = if kind == Kind::TiltBar {
+                    let drop = d.max(h) * 0.5 + 0.06;
+                    cube(
+                        &mut parts,
+                        base * at(Vec3::new(w + 0.1, 0.03, 0.08), Vec3::new(0.0, -0.015, 0.0)),
+                        body,
+                    );
+                    for sx in [-1.0f32, 1.0] {
+                        cube(
+                            &mut parts,
+                            base * at(
+                                Vec3::new(0.03, drop + 0.04, 0.08),
+                                Vec3::new(sx * (w * 0.5 + 0.035), -(drop + 0.04) * 0.5, 0.0),
+                            ),
+                            trim,
+                        );
+                    }
+                    base * Mat4::from_translation(Vec3::new(0.0, -drop, 0.0))
+                        * Mat4::from_rotation_x(tilt)
+                        * Mat4::from_translation(Vec3::new(0.0, h * 0.5, 0.0))
+                } else {
+                    for sx in [-1.0f32, 1.0] {
+                        cube(
+                            &mut parts,
+                            base * at(
+                                Vec3::new(0.04, 0.012, d * 0.6),
+                                Vec3::new(sx * w * 0.3, -0.004, 0.0),
+                            ),
+                            trim,
+                        );
+                    }
+                    base * Mat4::from_translation(Vec3::new(0.0, -0.01, 0.0))
+                };
                 cube(
                     &mut parts,
-                    base * trs(
-                        Vec3::new(width, 0.07, 0.1),
-                        Quat::IDENTITY,
-                        Vec3::new(0.0, -0.045, 0.0),
-                    ),
+                    face * at(Vec3::new(w, h, d), Vec3::new(0.0, -h * 0.5, 0.0)),
                     body,
                 );
-                // end caps and mounting brackets
+                if kind != Kind::Panel {
+                    // end caps
+                    for sx in [-1.0f32, 1.0] {
+                        cube(
+                            &mut parts,
+                            face * at(
+                                Vec3::new(0.012, h + 0.008, d + 0.008),
+                                Vec3::new(sx * (w * 0.5 + 0.006), -h * 0.5, 0.0),
+                            ),
+                            trim,
+                        );
+                    }
+                }
+
+                // Fields: as arranged in the profile, otherwise in a row or
+                // in a grid that fits the surface
+                // (heads recognized by their names are only known as a row)
+                let layout = show.head_layout_of(f.id).filter(|l| {
+                    kind != Kind::Panel
+                        || l.rows > 1
+                        || dmxcraft_core::heads::detect_heads(&ty.channels).as_ref() != Some(*l)
+                });
+                let (cols, rows, places) = match &layout {
+                    Some(l) => {
+                        // which light of the fixture a head is
+                        let light_of = |channels: &[u16]| {
+                            channels.iter().find_map(|c| {
+                                let k = ty.channels.get(usize::from(*c))?.kind;
+                                [K::Red, K::White, K::Uv, K::Amber, K::Dimmer]
+                                    .contains(&k)
+                                    .then(|| by_kind(k).iter().position(|i| i == &usize::from(*c)))
+                                    .flatten()
+                            })
+                        };
+                        let places: Vec<_> = l
+                            .heads
+                            .iter()
+                            .enumerate()
+                            .map(|(i, h)| {
+                                let [c, r] = h.cell.map(usize::from);
+                                (c, r, light_of(&h.channels).unwrap_or(i))
+                            })
+                            .collect();
+                        (
+                            usize::from(l.columns.max(1)),
+                            usize::from(l.rows.max(1)),
+                            places,
+                        )
+                    }
+                    None => {
+                        let (cols, rows) = if kind == Kind::Panel {
+                            housing::grid(cells, w, d)
+                        } else {
+                            (cells, 1)
+                        };
+                        let places = (0..cells).map(|i| (i % cols, i / cols, i)).collect();
+                        (cols, rows, places)
+                    }
+                };
+                let n = cells.max(places.len());
+                let (px, pz) = (w * 0.96 / cols as f32, d * 0.9 / rows as f32);
+                let y = -h - 0.002;
+                let dir = face.transform_vector3(down).normalize();
+                let half = phys_half.unwrap_or(17.0);
+                // neighboring fields share a beam: enough to see the colors
+                // without hundreds of beams
+                let (gx, gz) = (cols.div_ceil(16), rows.div_ceil(4));
+                let gx = if rows > 1 {
+                    gx.max(cols.div_ceil(4))
+                } else {
+                    gx
+                };
+                let mut groups: std::collections::BTreeMap<(usize, usize), (Vec3, Vec3, f32)> =
+                    Default::default();
+                for (c, r, cell) in places {
+                    let light = master * cell_light(&get, wheel_c, cell, n);
+                    let pos = Vec3::new(
+                        (c as f32 + 0.5 - cols as f32 * 0.5) * px,
+                        y,
+                        (r as f32 + 0.5 - rows as f32 * 0.5) * pz,
+                    );
+                    if kind == Kind::Panel || rows > 1 {
+                        let gap = if n > 1 { 0.86 } else { 0.94 };
+                        lamp.glow(
+                            Prim::Cube,
+                            face * at(Vec3::new(px * gap, 0.006, pz * gap), pos),
+                            light,
+                        );
+                    } else {
+                        // LEDs in a row, several per field on long ones
+                        let dots = (px / 0.06).round().clamp(1.0, 24.0) as usize;
+                        let step = px / dots as f32;
+                        let rad = (step * 0.42).min(d * 0.38).min(0.04);
+                        for k in 0..dots {
+                            let x = pos.x + (k as f32 + 0.5 - dots as f32 * 0.5) * step;
+                            lamp.glow(
+                                Prim::Cylinder,
+                                face * at(Vec3::new(rad, 0.006, rad), Vec3::new(x, y, 0.0)),
+                                light,
+                            );
+                        }
+                    }
+                    let g = groups.entry((c / gx, r / gz)).or_default();
+                    g.0 += light;
+                    g.1 += pos;
+                    g.2 += 1.0;
+                }
+                for (light, pos, count) in groups.into_values() {
+                    // a long field shines along its whole length
+                    let split = if n == 1 {
+                        (w / 0.35).round().clamp(1.0, 4.0)
+                    } else {
+                        1.0
+                    };
+                    for k in 0..split as usize {
+                        let x = (k as f32 + 0.5 - split * 0.5) * w / split;
+                        let o = pos / count + Vec3::new(x, -0.004, 0.0);
+                        lamp.beam(
+                            light / count,
+                            face.transform_point3(o),
+                            dir,
+                            half,
+                            ((px * gx as f32).min(pz * gz as f32) * 0.45).max(0.02),
+                            5.0 * (count / split).sqrt(),
+                        );
+                    }
+                }
+            }
+            Kind::Scanner => {
+                // fixed lamp, the mirror in front of it turns: it sits where a
+                // moving head has its turning point
+                let k = ty
+                    .physical
+                    .map(|p| p.size_mm[1])
+                    .filter(|h| *h > 100.0)
+                    .map_or(1.0, |h| (h / 420.0).clamp(0.6, 1.6));
+                let mirror = Vec3::new(0.0, -0.33 * k, 0.0);
+                let [a, b, len] = {
+                    let mut s = size;
+                    s.sort_by(f32::total_cmp);
+                    [
+                        s[0].clamp(0.1, 0.35),
+                        s[1].clamp(0.1, 0.4),
+                        s[2].clamp(0.25, 0.9),
+                    ]
+                };
+                let back = -len * 0.5 - 0.12;
+                cube(
+                    &mut parts,
+                    base * at(Vec3::new(b, a, len), mirror + Vec3::new(0.0, 0.0, back)),
+                    body,
+                );
+                // hanger, and the arm that holds the mirror
+                bracket(
+                    &mut parts,
+                    base * Mat4::from_translation(Vec3::new(0.0, 0.0, back)),
+                    b + 0.04,
+                    body,
+                );
                 for sx in [-1.0f32, 1.0] {
                     cube(
                         &mut parts,
-                        base * trs(
-                            Vec3::new(0.02, 0.08, 0.11),
-                            Quat::IDENTITY,
-                            Vec3::new(sx * (width * 0.5 + 0.01), -0.045, 0.0),
+                        base * at(
+                            Vec3::new(0.012, 0.33 * k, 0.04),
+                            Vec3::new(sx * (b * 0.5 + 0.014), -0.165 * k, back),
                         ),
-                        trim,
-                    );
-                    cube(
-                        &mut parts,
-                        base * trs(
-                            Vec3::new(0.04, 0.012, 0.06),
-                            Quat::IDENTITY,
-                            Vec3::new(sx * width * 0.3, -0.004, 0.0),
-                        ),
-                        trim,
+                        body,
                     );
                 }
-                for c in 0..cells {
-                    let x = -width * 0.5 + width * (c as f32 + 0.5) / cells as f32;
-                    let light = master * cell_light(&get, wheel_c, c, cells);
-                    let o = base.transform_point3(Vec3::new(x, -0.082, 0.0));
-                    let d = base.transform_vector3(down).normalize();
-                    add_lens(
-                        base * trs(
-                            Vec3::new(0.03, 0.006, 0.03),
-                            Quat::IDENTITY,
-                            Vec3::new(x, -0.08, 0.0),
-                        ),
-                        light,
+                cube(
+                    &mut parts,
+                    base * at(
+                        Vec3::new(0.03, 0.02, 0.16),
+                        mirror + Vec3::new(0.0, a * 0.5 - 0.01, -0.06),
+                    ),
+                    trim,
+                );
+                let head = base
+                    * Mat4::from_translation(mirror)
+                    * Mat4::from_rotation_y(pan)
+                    * Mat4::from_rotation_x(tilt);
+                let dir = head.transform_vector3(down).normalize();
+                // the mirror halves the angle between lamp and beam
+                let from = base.transform_vector3(Vec3::Z).normalize();
+                let normal = (dir - from).normalize_or(dir);
+                let o = base.transform_point3(mirror);
+                parts.push(Part {
+                    prim: Prim::Cube,
+                    matrix: Mat4::from_rotation_translation(
+                        Quat::from_rotation_arc(Vec3::Y, normal),
                         o,
-                        d,
-                        phys_half.unwrap_or(17.0),
-                        0.03,
-                        5.0,
-                    );
-                }
+                    ) * at(Vec3::new(0.1, 0.008, 0.13), Vec3::ZERO),
+                    color: Vec3::splat(0.5),
+                    gloss: 1.0,
+                    emissive: 0.0,
+                });
+                let light = master * cell_light(&get, wheel_c, 0, cells);
+                // lamp opening
+                lamp.glow(
+                    Prim::Cylinder,
+                    base * Mat4::from_translation(mirror + Vec3::new(0.0, 0.0, -0.118))
+                        * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2)
+                        * at(Vec3::new(a * 0.3, 0.006, a * 0.3), Vec3::ZERO),
+                    light,
+                );
+                lamp.beam(light, o, dir, phys_half.unwrap_or(9.0), 0.04, 12.0);
             }
             Kind::Moving => {
-                // Pan/tilt (with fine channel), center = 50 %. The DMX direction
+                // Pan/tilt: center = 50 %. The DMX direction
                 // of moving heads is defined for a standing fixture; hanging
                 // (the default here) both axes turn the other way round.
                 // Checked against real heads aimed at known points.
-                let fine = |coarse: K, fine: K| {
-                    let c = by_kind(coarse).first().map(|i| value(*i))?;
-                    let f = by_kind(fine).first().map(|i| value(*i)).unwrap_or(0.0);
-                    Some(c + f / 255.0)
-                };
-                let (pan_range, tilt_range) = ty
-                    .physical
-                    .map_or((540.0, 270.0), |p| (p.pan_range, p.tilt_range));
-                let pan = (0.5 - fine(K::Pan, K::PanFine).unwrap_or(0.5)) * pan_range.to_radians();
-                let tilt =
-                    (0.5 - fine(K::Tilt, K::TiltFine).unwrap_or(0.5)) * tilt_range.to_radians();
                 // Size from the profile (height of the fixture), otherwise ~42 cm
                 let k = ty
                     .physical
                     .map(|p| p.size_mm[1])
                     .filter(|h| *h > 100.0)
                     .map_or(1.0, |h| (h / 420.0).clamp(0.6, 1.6));
+                // A head of a fixture with several: no larger than its place.
+                // The turning point stays, tracking and aiming rely on it.
+                let small = if f.head.is_some() {
+                    (head_pitch(size) / 0.36).clamp(0.2, 1.0).min(k)
+                } else {
+                    k
+                };
+                let base = base * Mat4::from_translation(Vec3::new(0.0, -0.33 * (k - small), 0.0));
+                let k = small;
                 let wash = by_kind(K::Gobo).is_empty();
                 let sc = |v: Vec3| v * k;
                 // Base with display, turntable
@@ -658,7 +833,11 @@ pub fn build(
                     trim,
                     0.7,
                 );
-                let light = master * cell_light(&get, wheel_c, 0, cells.max(1));
+                // several fields are rings from the inside out
+                let rings: Vec<Vec3> = (0..cells)
+                    .map(|c| master * cell_light(&get, wheel_c, c, cells))
+                    .collect();
+                let light = rings.iter().sum::<Vec3>() / cells as f32;
                 let o = head.transform_point3(sc(Vec3::new(0.0, -hl * 0.5 - 0.02, 0.0)));
                 let d = head.transform_vector3(down).normalize();
                 let lens_m = head
@@ -667,7 +846,7 @@ pub fn build(
                         Quat::IDENTITY,
                         sc(Vec3::new(0.0, -hl * 0.5 - 0.016, 0.0)),
                     );
-                add_lens(
+                lamp.lens(
                     lens_m,
                     light,
                     o,
@@ -678,36 +857,57 @@ pub fn build(
                 );
                 if wash {
                     // LED wash: individual lenses in rings (1 + 6 + 12)
-                    led_dots(&mut parts, lens_m, light, shutter_on, 19);
+                    led_dots(&mut parts, lens_m, &rings, shutter_on, 19);
                 }
             }
             Kind::Fog => {
+                let [w, h, d] = size;
                 cube(
                     &mut parts,
-                    base * trs(
-                        Vec3::new(0.25, 0.25, 0.45),
-                        Quat::IDENTITY,
-                        Vec3::new(0.0, -0.125, 0.0),
-                    ),
+                    base * at(Vec3::new(w, h, d), Vec3::new(0.0, -h * 0.5, 0.0)),
                     body,
                 );
-                // Fog channel (generic/dimmer): increases the haze in the room
-                let amount = by_kind(K::Generic)
+                // handle and nozzle
+                cube(
+                    &mut parts,
+                    base * at(Vec3::new(w * 0.7, 0.02, 0.04), Vec3::ZERO),
+                    trim,
+                );
+                let r = (w.min(h) * 0.12).min(0.04);
+                cylinder(
+                    &mut parts,
+                    base * Mat4::from_translation(Vec3::new(0.0, -h * 0.5, d * 0.5 + 0.02))
+                        * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2)
+                        * at(Vec3::new(r, 0.05, r), Vec3::ZERO),
+                    trim,
+                    0.7,
+                );
+                // Fog channel (otherwise generic/dimmer): increases the haze
+                // in the room
+                let amount = by_kind(K::Fog)
                     .first()
+                    .or(by_kind(K::Generic).first())
                     .map(|i| value(*i))
                     .or_else(|| get(K::Dimmer, 0))
                     .unwrap_or(0.0);
                 fog_boost = fog_boost.max(amount);
             }
             Kind::Laser => {
+                let [w, h, depth] = size;
                 cube(
                     &mut parts,
-                    base * trs(
-                        Vec3::new(0.35, 0.1, 0.2),
-                        Quat::IDENTITY,
-                        Vec3::new(0.0, -0.05, 0.0),
-                    ),
+                    base * at(Vec3::new(w, h, depth), Vec3::new(0.0, -h * 0.5, 0.0)),
                     body,
+                );
+                bracket(&mut parts, base, w * 1.05, trim);
+                // window
+                cube(
+                    &mut parts,
+                    base * at(
+                        Vec3::new((w * 0.3).min(0.12), 0.004, depth * 0.35),
+                        Vec3::new(0.0, -h, depth * 0.2),
+                    ),
+                    trim,
                 );
                 let light = master * cell_light(&get, wheel_c, 0, 1);
                 let light = if light.max_element() < 0.01 {
@@ -728,12 +928,12 @@ pub fn build(
                             Quat::from_rotation_z(a) * Quat::from_rotation_x(0.35) * down,
                         )
                         .normalize();
-                    let o = base.transform_point3(Vec3::new(0.0, -0.1, 0.05));
-                    add_lens(
+                    let o = base.transform_point3(Vec3::new(0.0, -h - 0.003, depth * 0.2));
+                    lamp.lens(
                         base * trs(
                             Vec3::new(0.01, 0.004, 0.01),
                             Quat::IDENTITY,
-                            Vec3::new(0.0, -0.1, 0.05),
+                            Vec3::new(0.0, -h - 0.003, depth * 0.2),
                         ),
                         light,
                         o,
@@ -745,10 +945,133 @@ pub fn build(
                 }
             }
         }
-        parts.extend(lens_parts);
-        out.push(RigFixture { parts, beams });
+        parts.extend(lamp.parts);
+        out.push(RigFixture {
+            parts,
+            beams: lamp.beams,
+        });
     }
     (out, fog_boost)
+}
+
+/// Light sources of a fixture while it is built.
+struct Lamp {
+    parts: Vec<Part>,
+    beams: Vec<Beam>,
+    shutter_on: bool,
+    /// Brightness compared with a typical fixture of its kind.
+    output: f32,
+    gobo: f32,
+    focus: Option<f32>,
+}
+
+impl Lamp {
+    /// Glowing surface.
+    fn glow(&mut self, prim: Prim, matrix: Mat4, light: Vec3) {
+        let on = if self.shutter_on { light } else { Vec3::ZERO };
+        self.parts.push(Part {
+            prim,
+            matrix,
+            color: on.max(Vec3::splat(0.02)),
+            gloss: 0.9,
+            emissive: on.max_element().min(1.0) * 2.5,
+        });
+    }
+
+    /// Light beam.
+    fn beam(&mut self, light: Vec3, origin: Vec3, dir: Vec3, half: f32, lens: f32, power: f32) {
+        if self.shutter_on && light.max_element() > 0.002 {
+            self.beams.push(Beam {
+                origin,
+                dir,
+                half_angle: half,
+                color: light * power * self.output,
+                lens,
+                gobo: self.gobo,
+                focus: self.focus,
+            });
+        }
+    }
+
+    /// Round lens with its beam.
+    #[allow(clippy::too_many_arguments)]
+    fn lens(
+        &mut self,
+        m: Mat4,
+        light: Vec3,
+        origin: Vec3,
+        dir: Vec3,
+        half: f32,
+        lens: f32,
+        power: f32,
+    ) {
+        self.glow(Prim::Cylinder, m, light);
+        self.beam(light, origin, dir, half, lens, power);
+    }
+}
+
+/// Scaled and moved, not turned.
+fn at(scale: Vec3, pos: Vec3) -> Mat4 {
+    Mat4::from_scale_rotation_translation(scale, Quat::IDENTITY, pos)
+}
+
+/// Colors of housing and metal parts (slightly lighter).
+fn colors(selected: bool) -> (Vec3, Vec3) {
+    if selected {
+        let body = Vec3::new(0.0, 0.45, 0.5);
+        (body, body * 1.4)
+    } else {
+        (Vec3::splat(0.03), Vec3::splat(0.07))
+    }
+}
+
+/// Room a head has on its fixture (m), from the size of the head type.
+fn head_pitch([w, _, d]: [f32; 3]) -> f32 {
+    w.min(d).max(0.05)
+}
+
+/// Housing that carries the moving heads of a fixture.
+fn head_carrier(show: &Show, id: FixtureId, selected: bool) -> RigFixture {
+    let p = placement(show, id);
+    let base = Mat4::from_translation(Vec3::from(p.position))
+        * Mat4::from_mat3(Mat3::from_cols_array_2d(&rotation(p.rotation)));
+    let back = base.inverse();
+    // around the places of the heads
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    let mut pitch: f32 = 0.15;
+    for h in show.heads_of(id) {
+        let at = back.transform_point3(Vec3::from(placement(show, h).position));
+        lo = lo.min(at);
+        hi = hi.max(at);
+        if let Some(t) = show.fixture(h).and_then(|f| show.type_of(f)) {
+            pitch = head_pitch(housing::dimensions(t, Kind::Moving));
+        }
+    }
+    let (body, trim) = colors(selected);
+    let mut parts = Vec::new();
+    if lo.x <= hi.x {
+        let mid = (lo + hi) * 0.5;
+        let size = Vec3::new(hi.x - lo.x + pitch, 0.07, hi.z - lo.z + pitch.max(0.08));
+        cube(
+            &mut parts,
+            base * at(size, Vec3::new(mid.x, -0.035, mid.z)),
+            body,
+        );
+        for side in [-1.0f32, 1.0] {
+            cube(
+                &mut parts,
+                base * at(
+                    Vec3::new(0.02, 0.08, size.z * 1.05),
+                    Vec3::new(mid.x + side * (size.x * 0.5 + 0.01), -0.035, mid.z),
+                ),
+                trim,
+            );
+        }
+    }
+    RigFixture {
+        parts,
+        beams: Vec::new(),
+    }
 }
 
 fn cylinder(parts: &mut Vec<Part>, m: Mat4, c: Vec3, gloss: f32) {
@@ -775,22 +1098,23 @@ fn bracket(parts: &mut Vec<Part>, base: Mat4, width: f32, c: Vec3) {
 }
 
 /// Individual LED lenses on a lens disk (`lens` = matrix of the disk, unit
-/// radius): 1 + 6 + 12 … in rings, glowing in the light color.
-fn led_dots(parts: &mut Vec<Part>, lens: Mat4, light: Vec3, shutter_on: bool, count: usize) {
-    let on = if shutter_on { light } else { Vec3::ZERO };
-    let mut spots = vec![(0.0f32, 0.0f32)];
+/// radius): 1 + 6 + 12 … in rings, glowing in the color of their ring.
+fn led_dots(parts: &mut Vec<Part>, lens: Mat4, rings: &[Vec3], shutter_on: bool, count: usize) {
+    let mut spots = vec![(0.0f32, 0.0f32, 0usize)];
     let mut ring = 1;
     while spots.len() < count {
         let n = ring * 6;
         let r = ring as f32 * 0.31;
         for i in 0..n {
             let a = std::f32::consts::TAU * i as f32 / n as f32;
-            spots.push((r * a.cos(), r * a.sin()));
+            spots.push((r * a.cos(), r * a.sin(), ring));
         }
         ring += 1;
     }
     spots.truncate(count);
-    for (x, z) in spots {
+    for (x, z, ring) in spots {
+        let light = rings[ring.min(rings.len() - 1)];
+        let on = if shutter_on { light } else { Vec3::ZERO };
         parts.push(Part {
             prim: Prim::Cylinder,
             matrix: lens
@@ -850,6 +1174,61 @@ mod tests {
         let frame = e.render_monitor();
         let (rig, _) = build(&e, &frame, &Default::default(), 0.0);
         rig[0].beams[0].dir
+    }
+
+    /// Rig of one library fixture with all channels of these kinds at full.
+    fn library_rig(name: &str, on: &[K]) -> (Vec<RigFixture>, f32) {
+        let ty = dmxcraft_ofl::Library::embedded()
+            .fixtures
+            .iter()
+            .find(|f| f.name == name)
+            .and_then(|f| f.modes.iter().max_by_key(|m| m.channels.len()))
+            .unwrap()
+            .clone();
+        let mut show = Show::new("t", 1);
+        let key = ty.key.clone();
+        show.upsert_fixture_type(ty.clone());
+        let id = show.add_fixture("F", &key, 0, 1).unwrap();
+        let mut e = Engine::new(show);
+        for (i, c) in ty.channels.iter().enumerate() {
+            if on.contains(&c.kind) {
+                let fixture = id;
+                let channel = i as u16;
+                e.set_live(ChannelRef { fixture, channel }, 255);
+            }
+        }
+        let frame = e.render_monitor();
+        build(&e, &frame, &Default::default(), 0.0)
+    }
+
+    #[test]
+    fn a_matrix_shows_all_fields_with_few_beams() {
+        for (name, side) in [("PIXPAN16", 4), ("KNV Cube", 5)] {
+            let (rig, _) = library_rig(name, &[K::Red, K::Dimmer]);
+            let lit: Vec<Vec3> = rig[0]
+                .parts
+                .iter()
+                .filter(|p| p.emissive > 0.0)
+                .map(|p| p.matrix.w_axis.truncate())
+                .collect();
+            assert_eq!(lit.len(), side * side, "{name}");
+            // a square, not one long line
+            let mut rows: Vec<i32> = lit.iter().map(|p| (p.z * 1000.0).round() as i32).collect();
+            rows.sort_unstable();
+            rows.dedup();
+            assert_eq!(rows.len(), side, "{name}");
+        }
+        for name in ["PIXPAN16", "KNV Cube", "FP3 Hyperion Tube"] {
+            let (rig, _) = library_rig(name, &[K::Red, K::Dimmer]);
+            let n = rig[0].beams.len();
+            assert!((1..=16).contains(&n), "{name}: {n} beams");
+        }
+    }
+
+    #[test]
+    fn the_fog_channel_makes_the_haze() {
+        assert_eq!(library_rig("Unique 2.1", &[K::Fog]).1, 1.0);
+        assert_eq!(library_rig("Unique 2.1", &[K::Fan]).1, 0.0);
     }
 
     #[test]

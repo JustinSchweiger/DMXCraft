@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1797851819.931247,
-    "seen": 1797852080.5993733,
-    "ast_hash": "92f23d9c198d2978640c7ad261ea3b27",
+    "mtime": 1798039577.5024695,
+    "seen": 1798039601.720942,
+    "ast_hash": "efc6a35bd760a8affa05ba55c7b098ef",
     "semantic_hash": ""
   },
   "docs/UI-GUIDELINES.md": {
@@ -618,9 +618,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/viz/mod.rs": {
-    "mtime": 1797933345.3463867,
-    "seen": 1797933500.0995307,
-    "ast_hash": "b73796cfa075f752424b80990e8e7cdc",
+    "mtime": 1798039693.9225671,
+    "seen": 1798039716.6757758,
+    "ast_hash": "db04583b13fab79a8dc312993ea68c9d",
     "semantic_hash": ""
   },
   "crates/app/src/viz/render.rs": {
@@ -630,9 +630,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/viz/rig.rs": {
-    "mtime": 1796426619.5657501,
-    "seen": 1796428263.1865082,
-    "ast_hash": "67b8e0f4145ea74211b634adfa67deb1",
+    "mtime": 1798039657.5812075,
+    "seen": 1798039716.6757758,
+    "ast_hash": "e17d626812e5d54dd9073d817bf6d06b",
     "semantic_hash": ""
   },
   "crates/core/src/venue.rs": {
@@ -648,9 +648,9 @@
     "semantic_hash": ""
   },
   "docs/VISUALIZER.md": {
-    "mtime": 1798038312.6420836,
-    "seen": 1798038637.1982021,
-    "ast_hash": "0f0715905e93154e89e38b8ba094b04d",
+    "mtime": 1798039577.4880168,
+    "seen": 1798039601.720942,
+    "ast_hash": "bb825d63c406eaf7dec635b2e52ad994",
     "semantic_hash": ""
   },
   "crates/app/src/profiles.rs": {
@@ -1386,9 +1386,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1798038682.336878,
-    "seen": 1798038747.7319393,
-    "ast_hash": "b2b9c04eacb70c515993a2cfce5c2059",
+    "mtime": 1798039577.4967499,
+    "seen": 1798039601.720942,
+    "ast_hash": "33bb5dfd03c18f844fa161ed309cabee",
     "semantic_hash": ""
   },
   "crates/app/src/views/profile_builder/heads.rs": {
@@ -1542,15 +1542,21 @@
     "semantic_hash": ""
   },
   "crates/app/src/views/control/room_plan.rs": {
-    "mtime": 1798038574.1737435,
-    "seen": 1798038637.1976798,
-    "ast_hash": "a2aef6dfb347e33fa84662a1d8f41d16",
+    "mtime": 1798039534.022034,
+    "seen": 1798039601.7202883,
+    "ast_hash": "57ef031a8dd65c93c7f57f259abc6892",
     "semantic_hash": ""
   },
   "crates/app/src/views/control/room_plan_tests.rs": {
     "mtime": 1798038722.0866096,
     "seen": 1798038747.7319393,
     "ast_hash": "cbf55ae8e5f527fc0a9d3ba63320484a",
+    "semantic_hash": ""
+  },
+  "crates/app/src/viz/housing.rs": {
+    "mtime": 1798039430.999807,
+    "seen": 1798039601.7202883,
+    "ast_hash": "a2c267d92ef4665b3356ce5562e37647",
     "semantic_hash": ""
   }
 }
