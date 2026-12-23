@@ -417,8 +417,9 @@ fn paint_mapping(
     p.add(egui::Shape::mesh(mesh));
 }
 
-/// Frame of the mapping on the stage: dragging the area moves it, corners
-/// scale, the handle at the top rotates. `true` if something changed.
+/// Frame of the mapping on the stage: dragging the area moves it, sides and
+/// corners scale (the opposite one stays, with Ctrl the center does), the
+/// handle at the top rotates. `true` if something changed.
 fn mapping_handles(
     ui: &mut egui::Ui,
     area: egui::Rect,
@@ -453,27 +454,40 @@ fn mapping_handles(
     if inside && (r.hovered() || r.dragged()) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
-    // Corners: size
-    for (i, c) in corners.iter().enumerate() {
-        let r = ui.interact(
-            egui::Rect::from_center_size(*c, Vec2::splat(14.0)),
-            id.with(("corner", i)),
-            Sense::drag(),
-        );
+    // Sides and corners: size
+    let symmetric = ui.input(|i| i.modifiers.command);
+    const HANDLES: [[i8; 2]; 8] = [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+    ];
+    for handle in HANDLES {
+        let local = handle.map(f32::from);
+        let c = cam.to_screen(m.to_plan(local));
+        let r = ui
+            .interact(
+                egui::Rect::from_center_size(c, Vec2::splat(14.0)),
+                id.with(("size", handle)),
+                Sense::drag(),
+            )
+            .on_hover_text(tr!(
+                "Drag to scale – with {key} both sides at once",
+                key = crate::titlebar::keys::modifier()
+            ));
         if r.dragged() {
             if let Some(q) = r.interact_pointer_pos() {
-                let w = cam.to_world(q);
-                let (s, co) = m.rotation.to_radians().sin_cos();
-                let (dx, dy) = (w[0] - m.center[0], w[1] - m.center[1]);
-                m.size = [
-                    (dx * co + dy * s).abs().max(0.01),
-                    (-dx * s + dy * co).abs().max(0.01),
-                ];
+                m.drag_side(handle, cam.to_world(q), symmetric);
             }
         }
         let hot = r.hovered() || r.dragged();
+        let c = cam.to_screen(m.to_plan(local));
         p.rect_filled(
-            egui::Rect::from_center_size(*c, Vec2::splat(8.0)),
+            egui::Rect::from_center_size(c, Vec2::splat(8.0)),
             1.0,
             if hot {
                 theme::accent()

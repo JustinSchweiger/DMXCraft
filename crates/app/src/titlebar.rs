@@ -703,7 +703,8 @@ fn main_menu(ui: &mut egui::Ui, info: &TitleInfo<'_>, actions: &mut Vec<MenuActi
 pub mod keys {
     use crate::i18n::t;
 
-    fn modifier() -> &'static str {
+    /// “Ctrl”, on a Mac “Cmd”.
+    pub fn modifier() -> &'static str {
         if cfg!(target_os = "macos") {
             "Cmd"
         } else {

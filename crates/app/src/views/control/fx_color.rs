@@ -520,6 +520,80 @@ pub(super) fn toggle_row(ui: &mut egui::Ui, label: &str, v: &mut bool, enabled: 
     });
 }
 
+/// Value of a slider: click to type it in (Enter applies, Esc cancels).
+fn typed_value(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    v: &mut f32,
+    (min, max): (f32, f32),
+    dec: usize,
+    enabled: bool,
+) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(VALUE_W, ROW_H), Sense::hover());
+    let edit = id.with("typed");
+    let typing: Option<String> = ui.data(|d| d.get_temp(edit));
+    if let Some(mut text) = typing.filter(|_| enabled) {
+        let field = Rect::from_center_size(rect.center(), Vec2::new(VALUE_W, 20.0));
+        let r = ui.put(
+            field,
+            egui::TextEdit::singleline(&mut text)
+                .font(theme::caption())
+                .margin(egui::Margin::symmetric(2, 1)),
+        );
+        if !r.has_focus() && !r.lost_focus() {
+            r.request_focus();
+            crate::ui::widgets::dialog::select_all(ui.ctx(), r.id, &text);
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ui.data_mut(|d| d.remove::<String>(edit));
+        } else if r.lost_focus() {
+            ui.data_mut(|d| d.remove::<String>(edit));
+            if let Some(n) = parse_value(&text, min, max, dec) {
+                *v = n;
+            }
+        } else {
+            ui.data_mut(|d| d.insert_temp(edit, text));
+        }
+        return;
+    }
+    let text = format!("{:.*}", dec, *v);
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let r = ui.interact(rect, id.with("value"), sense);
+    if enabled && r.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+        let back = Rect::from_center_size(rect.center(), Vec2::new(VALUE_W, 20.0))
+            .expand2(Vec2::new(3.0, 0.0));
+        ui.painter()
+            .rect_filled(back, theme::R_S, theme::raised_hover());
+    }
+    ui.painter().text(
+        pos2(rect.left(), rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        &text,
+        theme::caption(),
+        if enabled {
+            theme::text()
+        } else {
+            theme::text_faint()
+        },
+    );
+    if r.clicked() {
+        ui.data_mut(|d| d.insert_temp(edit, text));
+    }
+}
+
+/// Typed number within the range of the slider; a comma works too.
+fn parse_value(text: &str, min: f32, max: f32, dec: usize) -> Option<f32> {
+    let text = text.trim().trim_end_matches(['°', '%']).replace(',', ".");
+    let n: f32 = text.trim().parse().ok()?;
+    let k = 10f32.powi(dec as i32);
+    n.is_finite().then(|| ((n * k).round() / k).clamp(min, max))
+}
+
 /// Slider with value display; integer when `dec == 0`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn slider_row(
@@ -533,18 +607,7 @@ pub(super) fn slider_row(
     accent: Color32,
 ) {
     label_row(ui, label, |ui| {
-        let (vr, _) = ui.allocate_exact_size(Vec2::new(VALUE_W, ROW_H), Sense::hover());
-        ui.painter().text(
-            pos2(vr.left(), vr.center().y),
-            egui::Align2::LEFT_CENTER,
-            format!("{:.*}", dec, *v),
-            theme::caption(),
-            if enabled {
-                theme::text()
-            } else {
-                theme::text_faint()
-            },
-        );
+        typed_value(ui, id, v, (min, max), dec, enabled);
         let w = (ui.available_width() - 6.0).max(40.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(w, ROW_H), Sense::hover());
         let sense = if enabled {
@@ -687,4 +750,75 @@ pub(super) fn paint_strip(p: &egui::Painter, r: Rect, colors: &[[u8; 3]]) {
         Stroke::new(1.0, theme::border()),
         StrokeKind::Inside,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput};
+
+    #[test]
+    fn typed_numbers_stay_in_the_range() {
+        let p = |text| parse_value(text, 0.0, 360.0, 0);
+        assert_eq!(p("45"), Some(45.0));
+        assert_eq!(p(" 90° "), Some(90.0));
+        assert_eq!(p("400"), Some(360.0));
+        assert_eq!(p("-5"), Some(0.0));
+        for wrong in ["", "abc", "NaN", "inf"] {
+            assert_eq!(p(wrong), None, "{wrong}");
+        }
+        assert_eq!(parse_value("1,25", -4.0, 4.0, 1), Some(1.3));
+    }
+
+    /// Click the value, type `text`, press `key`.
+    fn type_value(text: &str, key: Key) -> f32 {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let mut v = 10.0f32;
+        let mut time = 0.0;
+        let mut frame = |events: Vec<Event>| {
+            time += 0.1;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 60.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let id = egui::Id::unique("test_row");
+                let accent = theme::accent();
+                slider_row(ui, id, "Angle", &mut v, (0.0, 360.0), 0, true, accent);
+            });
+            out.textures_delta.clear();
+        };
+        let pos = pos2(LABEL_W + 20.0, ROW_H * 0.5);
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(vec![Event::PointerMoved(pos)]);
+        frame(vec![button(true)]);
+        frame(vec![button(false)]);
+        frame(vec![]);
+        frame(vec![]);
+        frame(vec![Event::Text(text.into())]);
+        frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]);
+        frame(vec![]);
+        v
+    }
+
+    #[test]
+    fn a_click_on_the_value_types_it_in() {
+        // the old value is selected: typing replaces it
+        assert_eq!(type_value("135", Key::Enter), 135.0);
+        assert_eq!(type_value("135", Key::Escape), 10.0);
+    }
 }

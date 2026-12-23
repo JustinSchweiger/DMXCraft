@@ -7,17 +7,20 @@ The release page and the update dialog in the app show these notes.
 ## Unreleased
 
 ### Added
+- Effects: click the value of a slider to type it in. For color and value mappings the angle of the zone on the stage is a setting too.
 - SUPER SCENE: with several blocks selected, the sidebar edits their settings together, such as blend or cover, fades, length and pre-position. Only what you change goes to all of them; settings that differ are marked as mixed.
 - Programmer: the Color and Gobo categories show a button for every color and gobo on the wheel of a moving head, next to the fader. Sections such as wheel rotation, gobo shake or rainbow get their own small fader that stays within its section. The buttons come from the value ranges of the fixture file.
 - Alt + click on such a button or small fader adds it to the touch surface, and both can be mapped to MIDI and keys. They then control exactly these fixtures, even if they are not selected.
 - Touch and web remote: the live tracking map has a bar on the right that sets the height of the target you touched last.
 
 ### Changed
+- Mapping effects: the zone on the stage also has handles on its sides, and dragging a side or corner leaves the opposite one where it is. Hold Ctrl to scale both sides at once as before.
 - SUPER SCENE: the sound of a video always comes on a new track right below the video. If DMXCraft cannot play the sound of a video, a message says so.
 - MOVE FX: a line no longer sits in a frame. Its points can be dragged over the whole pan and tilt range, and dragging the line moves it. With the Points shape the frame no longer limits the points either. Existing effects move as before.
 - Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
 
 ### Fixed
+- The stage plan, the programmer and the other areas keep their size when the window was minimized.
 - SUPER SCENE: music in a slowed-down or sped-up scene plays cleanly and stays in sync. Before, it kept jumping and came from the wrong place in the song as soon as the speed was not 100 %.
 - SUPER SCENE: the sound of some videos, for example from WhatsApp, was missing because DMXCraft could not read the file. It is read now, also in shows that already contain such a video.
 - SUPER SCENE: a video dropped onto a track with music no longer lies on top of the music, it gets a track of its own.

@@ -1696,6 +1696,8 @@ pub const ENTRIES: &[(&str, &str)] = &[
     ("not reachable", "nicht erreichbar"),
     ("No sound DMXCraft can play in “{name}”", "Kein für DMXCraft abspielbarer Ton in „{name}“"),
     ("{n} blocks", "{n} Blöcke"),
+    ("Drag to scale – with {key} both sides at once", "Ziehen zum Skalieren – mit {key} beide Seiten zugleich"),
+    ("Zone angle", "Flächenwinkel"),
     ("Mixed", "Verschieden"),
     ("mixed", "verschieden"),
     ("The selected blocks have different values", "Die ausgewählten Blöcke haben unterschiedliche Werte"),

@@ -197,6 +197,34 @@ impl MappingFx {
         ]
     }
 
+    /// Drag a side or corner of the rectangle to the point `p` of the plan.
+    /// `handle`: -1, 0 or 1 per axis (0 = this axis stays as it is). The
+    /// opposite side stays where it is – with `symmetric` the center does.
+    pub fn drag_side(&mut self, handle: [i8; 2], p: [f32; 2], symmetric: bool) {
+        const MIN: f32 = 0.01;
+        let (s, c) = self.rotation.to_radians().sin_cos();
+        let (dx, dy) = (p[0] - self.center[0], p[1] - self.center[1]);
+        let to = [dx * c + dy * s, -dx * s + dy * c];
+        // how far the center moves, along the axes of the rectangle
+        let mut shift = [0.0; 2];
+        for axis in 0..2 {
+            let side = f32::from(handle[axis].signum());
+            if side == 0.0 {
+                continue;
+            }
+            let reach = to[axis] * side;
+            if symmetric {
+                self.size[axis] = reach.max(MIN);
+            } else {
+                let new = ((reach + self.size[axis]) * 0.5).max(MIN);
+                shift[axis] = (new - self.size[axis]) * side;
+                self.size[axis] = new;
+            }
+        }
+        self.center[0] += shift[0] * c - shift[1] * s;
+        self.center[1] += shift[0] * s + shift[1] * c;
+    }
+
     /// Color (0..1) at the local position `l`.
     pub fn color_at(&self, l: [f32; 2], cycles: f64) -> [f32; 3] {
         let palette: Vec<[f32; 3]> = if self.palette.is_empty() {
@@ -558,6 +586,41 @@ mod tests {
         let p = m.to_plan([0.5, -0.5]);
         let back = m.local(p).unwrap();
         assert!((back[0] - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn dragging_a_side_leaves_the_opposite_one() {
+        let near = |a: [f32; 2], b: [f32; 2]| {
+            assert!(
+                (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4,
+                "{a:?} {b:?}"
+            );
+        };
+        for rotation in [0.0, 30.0, -100.0] {
+            let mut m = MappingFx::new(MapPreset::Rainbow, true);
+            m.rotation = rotation;
+            let (left, height) = (m.to_plan([-1.0, 0.0]), m.size[1]);
+            let to = m.to_plan([1.8, 0.0]);
+            m.drag_side([1, 0], to, false);
+            near(m.to_plan([-1.0, 0.0]), left);
+            near(m.to_plan([1.0, 0.0]), to);
+            assert_eq!(m.size[1], height);
+            // corner: the opposite corner stays
+            let (corner, to) = (m.to_plan([1.0, 1.0]), m.to_plan([-0.2, -1.5]));
+            m.drag_side([-1, -1], to, false);
+            near(m.to_plan([1.0, 1.0]), corner);
+            near(m.to_plan([-1.0, -1.0]), to);
+            // symmetric: the center stays, both sides move
+            let (center, to) = (m.center, m.to_plan([0.0, 0.5]));
+            m.drag_side([0, 1], to, true);
+            near(m.center, center);
+            near(m.to_plan([0.0, 1.0]), to);
+            // pulled past the opposite side: small, but not turned over
+            let right = m.to_plan([1.0, 0.0]);
+            m.drag_side([-1, 0], m.to_plan([5.0, 0.0]), false);
+            assert_eq!(m.size[0], 0.01);
+            near(m.to_plan([1.0, 0.0]), right);
+        }
     }
 
     #[test]

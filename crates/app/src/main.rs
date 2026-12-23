@@ -31,6 +31,7 @@ mod settings;
 mod settings_window;
 mod sound;
 mod state;
+mod steady;
 mod stream_deck;
 mod sync;
 mod titlebar;

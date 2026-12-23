@@ -109,6 +109,8 @@ pub struct DmxCraftApp {
     fullscreen: Fullscreen,
     /// Window minimized or covered.
     hidden: bool,
+    /// Keeps the layout meanwhile.
+    steady: crate::steady::Steady,
     /// Toggle fullscreen in the next frame.
     toggle_fullscreen: bool,
     /// Last detected DMX interfaces (for the settings).
@@ -237,6 +239,7 @@ impl DmxCraftApp {
             usb_ports: Vec::new(),
             fullscreen: Fullscreen::default(),
             hidden: false,
+            steady: Default::default(),
             toggle_fullscreen: false,
             saved_show,
             close_dialog: false,
@@ -1224,6 +1227,9 @@ impl eframe::App for DmxCraftApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame_: &mut eframe::Frame) {
         repair_window_size(ui.ctx());
+        // minimized: everything stays as large as it was
+        let mut kept = self.steady.area(ui, self.hidden);
+        let ui = kept.as_mut().unwrap_or(ui);
         let rs = frame_.wgpu_render_state().cloned();
         let ctx = ui.ctx().clone();
         crate::ui::keyboard_focus::keep();

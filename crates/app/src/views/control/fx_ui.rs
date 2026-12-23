@@ -330,6 +330,13 @@ fn mapping_ui(
         slider_row(ui, id(k), l, v, r, d, enabled, accent);
     };
     s(ui, "spin", "Rotation", &mut m.spin, (-4.0, 4.0), 1);
+    // angle of the rectangle on the stage (its handle may leave 0–360)
+    let shown = m.rotation.rem_euclid(360.0);
+    let mut zone = shown;
+    s(ui, "zone", t("Zone angle"), &mut zone, (0.0, 360.0), 0);
+    if zone != shown {
+        m.rotation = zone;
+    }
     match m.preset {
         MapPreset::Rainbow => {
             s(ui, "w", t("Color width"), &mut m.width, (0.0, 100.0), 1);
