@@ -18,6 +18,7 @@ The release page and the update dialog in the app show these notes.
 - Live tracking: targets can be raised up to the ceiling of the room instead of only 3 m, and the height slider shows the height in meters. A MIDI fader or touch fader on the height now covers this whole range.
 
 ### Fixed
+- SUPER SCENE: music in a slowed-down or sped-up scene plays cleanly and stays in sync. Before, it kept jumping and came from the wrong place in the song as soon as the speed was not 100 %.
 - SUPER SCENE: the sound of some videos, for example from WhatsApp, was missing because DMXCraft could not read the file. It is read now, also in shows that already contain such a video.
 - SUPER SCENE: a video dropped onto a track with music no longer lies on top of the music, it gets a track of its own.
 - SUPER SCENE: changing the start or length of a video block in the sidebar now also changes its linked sound block.

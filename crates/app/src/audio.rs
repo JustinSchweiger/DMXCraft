@@ -16,7 +16,9 @@ use dmxcraft_core::{Engine, SceneId};
 use rodio::{Decoder, OutputStream, Sink, Source};
 
 mod file;
+mod varispeed;
 pub use file::SoundFile;
+use varispeed::Varispeed;
 
 /// State of the analysis of a file: running, done or unreadable.
 #[derive(Clone)]
@@ -31,11 +33,23 @@ pub enum WaveState {
 pub(crate) struct Player {
     pub(crate) sink: Sink,
     pub(crate) base: Duration,
+    /// Speed and position (see [`Varispeed`]; not those of the sink).
+    control: Arc<varispeed::Control>,
 }
 
 impl Player {
     pub(crate) fn pos(&self) -> Duration {
-        self.base + self.sink.get_pos()
+        self.control.pos()
+    }
+
+    /// Too far from where it should be?
+    fn drifted(&self, pos: Duration) -> bool {
+        self.pos().abs_diff(pos) > Duration::from_millis(150)
+    }
+
+    /// Slower/faster like a turntable.
+    fn set_speed(&self, rate: f32) {
+        self.control.set_speed(rate.clamp(0.05, 8.0));
     }
 }
 
@@ -311,7 +325,7 @@ impl AudioPlayer {
             };
             p.sink.set_volume(vol);
             if running {
-                p.sink.set_speed(rate.clamp(0.05, 8.0));
+                p.set_speed(rate);
             }
             if !running {
                 p.sink.pause();
@@ -319,16 +333,15 @@ impl AudioPlayer {
             }
             // playback drifts (ruler, jump, resume after pause): seek; if that is
             // not possible, restart at the position
-            let drift = p.pos().as_secs_f64() - pos.as_secs_f64();
-            // a new player already stands at the position
-            if !fresh && (p.sink.is_paused() || drift.abs() > 0.15) {
+            // (a new player already stands at the position)
+            if !fresh && (p.sink.is_paused() || p.drifted(pos)) {
                 let seeked = p.base.is_zero() && p.sink.try_seek(pos).is_ok();
                 if !seeked {
                     self.sinks.remove(&key);
                     let Some(n) = start_player(stream, &path, pos, vol) else {
                         continue;
                     };
-                    n.sink.set_speed(rate.clamp(0.05, 8.0));
+                    n.set_speed(rate);
                     n.sink.play();
                     self.sinks.insert(key, n);
                     continue;
@@ -384,24 +397,35 @@ pub(crate) fn start_player(
     pos: Duration,
     vol: f32,
 ) -> Option<Player> {
+    prepare_player(|| Sink::connect_new(stream.mixer()), path, pos, vol)
+}
+
+fn prepare_player(sink: impl Fn() -> Sink, path: &str, pos: Duration, vol: f32) -> Option<Player> {
     let new_sink = || {
-        let sink = Sink::connect_new(stream.mixer());
+        let sink = sink();
         sink.pause();
         sink.set_volume(vol);
         sink
     };
     let sink = new_sink();
-    sink.append(open_decoder(path)?.fade_in(DECLICK));
+    let (src, control) = Varispeed::new(open_decoder(path)?, Duration::ZERO);
+    sink.append(src.fade_in(DECLICK));
     if pos.is_zero() || sink.try_seek(pos).is_ok() {
         return Some(Player {
             sink,
             base: Duration::ZERO,
+            control,
         });
     }
     // Format cannot seek: skip ahead to the position
     let sink = new_sink();
-    sink.append(open_decoder(path)?.skip_duration(pos).fade_in(DECLICK));
-    Some(Player { sink, base: pos })
+    let (src, control) = Varispeed::new(open_decoder(path)?.skip_duration(pos), pos);
+    sink.append(src.fade_in(DECLICK));
+    Some(Player {
+        sink,
+        base: pos,
+        control,
+    })
 }
 
 /// Analysis from the cache or created anew (and stored).
@@ -538,6 +562,49 @@ mod tests {
         assert!(first.iter().all(|v| *v < 0.05), "{first:?}");
         assert!(later > 0.3, "full tone afterwards ({later})");
         let _ = std::fs::remove_file(&w);
+    }
+
+    /// A slowed-down SUPER SCENE: the player keeps up by itself. It used to
+    /// be sent to a wrong place several times per second of sound.
+    #[test]
+    fn a_slow_scene_does_not_make_the_music_jump() {
+        // 40 s of 8 kHz float samples: the value tells the time in the file
+        let path = std::env::temp_dir().join("dmxcraft_slow.wav");
+        let n = 8000u32 * 40;
+        let mut f = b"RIFF".to_vec();
+        f.extend((36 + n * 4).to_le_bytes());
+        f.extend(b"WAVEfmt ");
+        f.extend(16u32.to_le_bytes());
+        f.extend([3, 0, 1, 0]);
+        f.extend(8000u32.to_le_bytes());
+        f.extend(32_000u32.to_le_bytes());
+        f.extend([4, 0, 32, 0]);
+        f.extend(b"data");
+        f.extend((n * 4).to_le_bytes());
+        f.extend((0..n).flat_map(|i| (i as f32 / n as f32).to_le_bytes()));
+        std::fs::write(&path, f).unwrap();
+        for rate in [0.7f32, 0.9, 1.0, 1.25] {
+            // stands in for the sound card: 20 ms per frame of the program
+            let queue = std::cell::RefCell::new(None);
+            let make = || {
+                let (sink, out) = Sink::new();
+                *queue.borrow_mut() = Some(out);
+                sink
+            };
+            let p = prepare_player(make, &path.to_string_lossy(), Duration::ZERO, 1.0).unwrap();
+            let mut queue = queue.into_inner().unwrap();
+            p.set_speed(rate);
+            p.sink.play();
+            let mut heard = 0.0;
+            for k in 0..1000u32 {
+                let want = Duration::from_secs_f64(f64::from(k) * 0.02 * f64::from(rate));
+                assert!(!p.drifted(want), "at {rate}: {:?}, not {want:?}", p.pos());
+                heard = queue.by_ref().take(160).last().unwrap() * 40.0;
+            }
+            let want = 20.0 * rate;
+            assert!((heard - want).abs() < 0.2, "at {rate}: {heard}, not {want}");
+        }
+        let _ = std::fs::remove_file(path);
     }
 
     /// Small WAV file (mono, 8 kHz, 16 bit): 0.5 s tone, 0.5 s silence.

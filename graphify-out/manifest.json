@@ -540,9 +540,9 @@
     "semantic_hash": ""
   },
   "crates/app/src/audio.rs": {
-    "mtime": 1797976275.6097307,
-    "seen": 1797976309.9752374,
-    "ast_hash": "6d030b060b01cc0a0544070a164bedf7",
+    "mtime": 1797976818.9319055,
+    "seen": 1797976858.9481058,
+    "ast_hash": "0948a88e0c4c9242f2635b1046c5b891",
     "semantic_hash": ""
   },
   "crates/app/src/views/control/timeline.rs": {
@@ -1386,9 +1386,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797976242.227113,
-    "seen": 1797976309.9752374,
-    "ast_hash": "5b1fca6a6d7f4d7594f96f707758ba35",
+    "mtime": 1797976746.352485,
+    "seen": 1797976858.949615,
+    "ast_hash": "69ce8450f09562f4612dc8ef425169fc",
     "semantic_hash": ""
   },
   "crates/app/src/views/profile_builder/heads.rs": {
@@ -1527,6 +1527,12 @@
     "mtime": 1797976241.8643978,
     "seen": 1797976309.9752374,
     "ast_hash": "8ba8f4c5c480458f52aaf009e5757c51",
+    "semantic_hash": ""
+  },
+  "crates/app/src/audio/varispeed.rs": {
+    "mtime": 1797976746.914661,
+    "seen": 1797976858.9481058,
+    "ast_hash": "516975329035587a352d1a6c56f25bd3",
     "semantic_hash": ""
   }
 }
